@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(docker version *)",
+      "Bash(ls /Applications | grep -i docker; echo \"---\"; ls -la /Applications/Docker.app/Contents/MacOS/ 2>&1 | head; echo \"---\"; ls -la /usr/local/bin/docker 2>&1)",
+      "Bash(open -a Docker)",
+      "Bash(npm install *)"
+    ]
+  }
+}
