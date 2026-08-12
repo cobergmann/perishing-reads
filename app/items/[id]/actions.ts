@@ -58,3 +58,12 @@ export async function deleteHighlight(data: { highlightId: string }) {
   revalidatePath("/highlights");
   revalidatePath("/");
 }
+
+export async function updateProgress(data: { itemId: string; progress: number }) {
+  const progress = Math.max(0, Math.min(100, Math.round(data.progress)));
+  await prisma.item.update({
+    where: { id: data.itemId },
+    data: { progress },
+  });
+  revalidatePath("/");
+}
