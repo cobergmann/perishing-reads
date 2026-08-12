@@ -42,7 +42,21 @@ async function extractReadableArticle(
   };
 }
 
+function isXUrl(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.replace(/^www\./, "");
+    return host === "x.com" || host === "twitter.com";
+  } catch {
+    return false;
+  }
+}
+
 export async function extractFromUrl(url: string): Promise<IngestResult> {
+  if (isXUrl(url)) {
+    const { extractFromXUrl } = await import("./x-ingestion");
+    return extractFromXUrl(url);
+  }
+
   let response: Response;
   try {
     response = await fetch(url, {
