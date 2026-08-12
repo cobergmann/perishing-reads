@@ -39,12 +39,48 @@ function extractFromDom() {
   }
   if (!container) return null;
 
+  // Real content photos live under pbs.twimg.com/media/ (avatars are under
+  // profile_images/). X also marks its own hero/banner image with this exact
+  // alt text, and for Articles it always sits before the title — both are
+  // decoration, not body content, so both get excluded.
+  function isContentImage(el: Element): boolean {
+    const src = (el as HTMLImageElement).currentSrc || (el as HTMLImageElement).src;
+    if (!src || !src.includes("pbs.twimg.com/media/")) return false;
+    if (el.getAttribute("alt") === "Article cover image") return false;
+    if (titleEl) {
+      const pos = titleEl.compareDocumentPosition(el);
+      if (!(pos & Node.DOCUMENT_POSITION_FOLLOWING)) return false;
+    }
+    return true;
+  }
+
   const seen = new Set<string>();
-  const paragraphs: string[] = [];
+  const blocks: string[] = [];
+  let hasText = false;
   container
-    .querySelectorAll("div, p, li, h1, h2, h3, blockquote")
+    .querySelectorAll("div, p, li, h1, h2, h3, blockquote, img")
     .forEach((el) => {
       if (titleEl && (el === titleEl || titleEl.contains(el))) return;
+
+      if (el.tagName === "IMG") {
+        if (!isContentImage(el)) return;
+        const src = (el as HTMLImageElement).currentSrc || (el as HTMLImageElement).src;
+        const key = src.split("?")[0];
+        if (seen.has(key)) return;
+        seen.add(key);
+        let url = src;
+        try {
+          const u = new URL(src);
+          if (u.searchParams.has("name")) u.searchParams.set("name", "large");
+          url = u.toString();
+        } catch {
+          // keep raw src
+        }
+        const alt = (el.getAttribute("alt") || "").replace(/[[\]]/g, "").trim();
+        blocks.push(`![${alt}](${url})`);
+        return;
+      }
+
       const hasBlockChild = Array.from(el.children).some((c) =>
         ["DIV", "P", "LI", "H1", "H2", "H3", "BLOCKQUOTE"].includes(c.tagName),
       );
@@ -56,11 +92,12 @@ function extractFromDom() {
       if (CTA_STRINGS.some((cta) => text.includes(cta))) return;
       if (seen.has(text)) return;
       seen.add(text);
-      paragraphs.push(text);
+      blocks.push(text);
+      hasText = true;
     });
 
-  if (paragraphs.length === 0) return null;
-  return { title, author, content: paragraphs.join("\n\n") };
+  if (!hasText) return null;
+  return { title, author, content: blocks.join("\n\n") };
 }
 
 export async function extractFromXUrl(url: string): Promise<IngestResult> {
