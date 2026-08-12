@@ -1,0 +1,46 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum SourceType {
+  SUBSTACK
+  X
+  ARTICLE
+  BOOK
+  PDF
+  OTHER
+}
+
+model Author {
+  id    String @id @default(cuid())
+  name  String @unique
+  items Item[]
+}
+
+model Item {
+  id         String      @id @default(cuid())
+  title      String
+  authors    Author[]
+  source     SourceType
+  sourceUrl  String?
+  content    String
+  createdAt  DateTime    @default(now())
+  highlights Highlight[]
+}
+
+model Highlight {
+  id          String   @id @default(cuid())
+  itemId      String
+  item        Item     @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  text        String
+  startOffset Int
+  endOffset   Int
+  note        String?
+  createdAt   DateTime @default(now())
+
+  @@index([itemId])
+}

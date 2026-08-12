@@ -1,69 +1,134 @@
-import Image from "next/image";
+import Link from "next/link";
+import { prisma } from "@/lib/prisma";
+import type { SourceType } from "@prisma/client";
 
-export default function Home() {
+const SOURCE_LABELS: Record<SourceType, string> = {
+  SUBSTACK: "Substack",
+  X: "X (Twitter)",
+  ARTICLE: "Article",
+  BOOK: "Book",
+  PDF: "PDF",
+  OTHER: "Other",
+};
+
+const SOURCE_VALUES = Object.keys(SOURCE_LABELS) as SourceType[];
+
+export default async function LibraryPage(props: PageProps<"/">) {
+  const sp = await props.searchParams;
+  const q = typeof sp.q === "string" ? sp.q.trim() : "";
+  const source = typeof sp.source === "string" ? sp.source : "";
+  const author = typeof sp.author === "string" ? sp.author : "";
+
+  const [items, authors] = await Promise.all([
+    prisma.item.findMany({
+      where: {
+        AND: [
+          q ? { title: { contains: q, mode: "insensitive" } } : {},
+          source ? { source: source as SourceType } : {},
+          author ? { authors: { some: { name: author } } } : {},
+        ],
+      },
+      include: { authors: true, _count: { select: { highlights: true } } },
+      orderBy: { createdAt: "desc" },
+    }),
+    prisma.author.findMany({ orderBy: { name: "asc" } }),
+  ]);
+
+  const hasFilters = q || source || author;
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
+    <div className="space-y-8">
+      <div>
+        <h1 className="text-2xl font-reading">Library</h1>
+        <p className="mt-1 text-sm text-muted">
+          Everything you&rsquo;ve brought in to read.
+        </p>
+      </div>
+
+      <form
+        method="get"
+        className="flex flex-wrap items-center gap-3 border-b border-border pb-6 text-sm"
+      >
+        <input
+          type="text"
+          name="q"
+          defaultValue={q}
+          placeholder="Search titles…"
+          className="flex-1 min-w-[10rem] border border-border-strong bg-transparent px-3 py-1.5 focus:outline-none focus:border-foreground"
         />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+        <select
+          name="source"
+          defaultValue={source}
+          className="border border-border-strong bg-transparent px-3 py-1.5 focus:outline-none focus:border-foreground"
+        >
+          <option value="">All sources</option>
+          {SOURCE_VALUES.map((s) => (
+            <option key={s} value={s}>
+              {SOURCE_LABELS[s]}
+            </option>
+          ))}
+        </select>
+        <select
+          name="author"
+          defaultValue={author}
+          className="border border-border-strong bg-transparent px-3 py-1.5 focus:outline-none focus:border-foreground"
+        >
+          <option value="">All authors</option>
+          {authors.map((a) => (
+            <option key={a.id} value={a.name}>
+              {a.name}
+            </option>
+          ))}
+        </select>
+        <button
+          type="submit"
+          className="border border-foreground bg-foreground px-3 py-1.5 text-background"
+        >
+          Filter
+        </button>
+        {hasFilters && (
+          <Link href="/" className="text-muted underline underline-offset-2">
+            Clear
+          </Link>
+        )}
+      </form>
+
+      {items.length === 0 ? (
+        <p className="text-sm text-muted">
+          {hasFilters ? (
+            "Nothing matches those filters."
+          ) : (
+            <>
+              Nothing here yet —{" "}
+              <Link href="/add" className="underline underline-offset-2">
+                add something to read
+              </Link>
+              .
+            </>
+          )}
+        </p>
+      ) : (
+        <ul className="divide-y divide-border">
+          {items.map((item) => (
+            <li key={item.id} className="py-5">
+              <Link href={`/items/${item.id}`} className="group block">
+                <h2 className="font-reading text-lg group-hover:underline">
+                  {item.title}
+                </h2>
+                <p className="mt-1 text-sm text-muted">
+                  {item.authors.length > 0
+                    ? item.authors.map((a) => a.name).join(", ") + " · "
+                    : ""}
+                  {SOURCE_LABELS[item.source]}
+                  {" · "}
+                  {item._count.highlights}{" "}
+                  {item._count.highlights === 1 ? "highlight" : "highlights"}
+                </p>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

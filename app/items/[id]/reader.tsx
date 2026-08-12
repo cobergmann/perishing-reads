@@ -1,0 +1,225 @@
+"use client";
+
+import { useRef, useState, useTransition, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { createHighlight, updateHighlightNote, deleteHighlight } from "./actions";
+
+type HighlightInfo = { text: string; note: string | null };
+
+type SelectionState =
+  | { mode: "new"; text: string; startOffset: number; endOffset: number }
+  | { mode: "edit"; id: string; text: string };
+
+function toTextPoint(
+  node: Node,
+  offset: number,
+): { node: Text; offset: number } | null {
+  if (node.nodeType === Node.TEXT_NODE) {
+    return { node: node as Text, offset };
+  }
+  const child = node.childNodes[offset];
+  if (child) {
+    if (child.nodeType === Node.TEXT_NODE) return { node: child as Text, offset: 0 };
+    const walker = document.createTreeWalker(child, NodeFilter.SHOW_TEXT);
+    const first = walker.nextNode();
+    if (first) return { node: first as Text, offset: 0 };
+  }
+  const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+  let last: Text | null = null;
+  let n: Node | null;
+  while ((n = walker.nextNode())) last = n as Text;
+  if (last) return { node: last, offset: last.textContent?.length ?? 0 };
+  return null;
+}
+
+function domPointToParagraphOffset(
+  paragraphEl: Element,
+  node: Text,
+  nodeOffset: number,
+): number {
+  const walker = document.createTreeWalker(paragraphEl, NodeFilter.SHOW_TEXT);
+  let total = 0;
+  let current: Node | null;
+  while ((current = walker.nextNode())) {
+    if (current === node) return total + nodeOffset;
+    total += current.textContent?.length ?? 0;
+  }
+  return total;
+}
+
+function getParagraphEl(node: Node): HTMLElement | null {
+  const el =
+    node.nodeType === Node.TEXT_NODE ? node.parentElement : (node as HTMLElement);
+  return el?.closest("[data-para-start]") ?? null;
+}
+
+function trimSelection(text: string, start: number, end: number) {
+  const leadTrim = text.length - text.trimStart().length;
+  const trailTrim = text.length - text.trimEnd().length;
+  return { text: text.trim(), start: start + leadTrim, end: end - trailTrim };
+}
+
+export function Reader({
+  itemId,
+  highlightsById,
+  children,
+}: {
+  itemId: string;
+  highlightsById: Record<string, HighlightInfo>;
+  children: ReactNode;
+}) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [selection, setSelection] = useState<SelectionState | null>(null);
+  const [note, setNote] = useState("");
+  const [pending, startTransition] = useTransition();
+  const router = useRouter();
+
+  function handleMouseUp() {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || sel.rangeCount === 0) return;
+    const range = sel.getRangeAt(0);
+    if (!containerRef.current?.contains(range.commonAncestorContainer)) return;
+
+    const startPara = getParagraphEl(range.startContainer);
+    if (!startPara) return;
+    const endPara = getParagraphEl(range.endContainer);
+    const paraStart = Number(startPara.dataset.paraStart);
+
+    const startPoint = toTextPoint(range.startContainer, range.startOffset);
+    if (!startPoint) return;
+    const localStart = domPointToParagraphOffset(
+      startPara,
+      startPoint.node,
+      startPoint.offset,
+    );
+
+    let localEnd: number;
+    if (endPara === startPara) {
+      const endPoint = toTextPoint(range.endContainer, range.endOffset);
+      localEnd = endPoint
+        ? domPointToParagraphOffset(startPara, endPoint.node, endPoint.offset)
+        : (startPara.textContent?.length ?? 0);
+    } else {
+      localEnd = startPara.textContent?.length ?? 0;
+    }
+
+    if (localEnd <= localStart) return;
+
+    const rawText = (startPara.textContent ?? "").slice(localStart, localEnd);
+    const { text, start, end } = trimSelection(
+      rawText,
+      paraStart + localStart,
+      paraStart + localEnd,
+    );
+    if (!text) return;
+
+    setNote("");
+    setSelection({ mode: "new", text, startOffset: start, endOffset: end });
+  }
+
+  function handleClick(e: React.MouseEvent) {
+    const mark = (e.target as HTMLElement).closest("mark[data-highlight-id]");
+    if (!mark) return;
+    const id = mark.getAttribute("data-highlight-id");
+    if (!id) return;
+    const info = highlightsById[id];
+    if (!info) return;
+    setNote(info.note ?? "");
+    setSelection({ mode: "edit", id, text: info.text });
+  }
+
+  function close() {
+    setSelection(null);
+    window.getSelection()?.removeAllRanges();
+  }
+
+  function handleSaveNew() {
+    if (selection?.mode !== "new") return;
+    startTransition(async () => {
+      await createHighlight({
+        itemId,
+        text: selection.text,
+        startOffset: selection.startOffset,
+        endOffset: selection.endOffset,
+        note: note.trim() || null,
+      });
+      close();
+      router.refresh();
+    });
+  }
+
+  function handleSaveNote() {
+    if (selection?.mode !== "edit") return;
+    startTransition(async () => {
+      await updateHighlightNote({ highlightId: selection.id, note: note.trim() || null });
+      close();
+      router.refresh();
+    });
+  }
+
+  function handleDelete() {
+    if (selection?.mode !== "edit") return;
+    startTransition(async () => {
+      await deleteHighlight({ highlightId: selection.id });
+      close();
+      router.refresh();
+    });
+  }
+
+  return (
+    <div ref={containerRef} onMouseUp={handleMouseUp} onClick={handleClick}>
+      {children}
+
+      {selection && (
+        <div className="fixed inset-x-0 bottom-0 z-50 border-t border-border-strong bg-background px-6 py-4 shadow-[0_-4px_16px_rgba(0,0,0,0.15)]">
+          <div className="mx-auto max-w-3xl space-y-3">
+            <p className="font-reading text-sm italic text-muted line-clamp-2">
+              &ldquo;{selection.text}&rdquo;
+            </p>
+            <textarea
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="Add a note (optional)…"
+              rows={2}
+              className="w-full border border-border-strong bg-transparent px-3 py-2 text-sm focus:outline-none focus:border-foreground"
+            />
+            <div className="flex gap-3">
+              {selection.mode === "new" ? (
+                <button
+                  onClick={handleSaveNew}
+                  disabled={pending}
+                  className="border border-foreground bg-foreground px-4 py-1.5 text-sm text-background disabled:opacity-50"
+                >
+                  {pending ? "Saving…" : "Save highlight"}
+                </button>
+              ) : (
+                <>
+                  <button
+                    onClick={handleSaveNote}
+                    disabled={pending}
+                    className="border border-foreground bg-foreground px-4 py-1.5 text-sm text-background disabled:opacity-50"
+                  >
+                    Save note
+                  </button>
+                  <button
+                    onClick={handleDelete}
+                    disabled={pending}
+                    className="border border-border-strong px-4 py-1.5 text-sm text-red-700"
+                  >
+                    Delete highlight
+                  </button>
+                </>
+              )}
+              <button
+                onClick={close}
+                className="border border-border-strong px-4 py-1.5 text-sm"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

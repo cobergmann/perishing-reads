@@ -1,36 +1,66 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Perishing Reads
 
-## Getting Started
+A central, Kindle-inspired place to read and highlight — for anything you'd
+otherwise read scattered across Substack, X, PDFs, or one-off articles.
+Content is brought into the app (via URL, pasted HTML, PDF upload, or pasted
+text) and read there, so highlighting stays as effortless as it is on a
+Kindle: select text, add an optional note, done.
 
-First, run the development server:
+## Local development
+
+Requires [Docker Desktop](https://www.docker.com/products/docker-desktop/)
+for the local Postgres database.
 
 ```bash
+docker compose up -d      # start local Postgres
+npm install
+npx prisma migrate dev    # apply schema, prompts to seed on first run
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000). If you skipped seeding
+during migration, run it manually:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npx tsx prisma/seed.ts
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+The seed script is a no-op once you already have items in the database.
 
-## Learn More
+## Deploying
 
-To learn more about Next.js, take a look at the following resources:
+The app is a single Next.js deployable (UI + server actions, no separate
+API). To deploy:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+1. Provision a hosted Postgres instance yourself — e.g.
+   [Neon](https://neon.tech) or [Supabase](https://supabase.com) both have
+   usable free tiers.
+2. Set `DATABASE_URL` in your hosting provider's environment variables to
+   that instance's connection string.
+3. Run `npx prisma migrate deploy` against it once (applies the schema).
+4. Deploy the Next.js app to a host of your choice (e.g.
+   [Vercel](https://vercel.com)).
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+There's no authentication in v1 — this is built for a single user. If you
+deploy it somewhere reachable on the open internet, put it behind something
+like a shared-secret cookie gate or your host's built-in access control.
 
-## Deploy on Vercel
+## Known v1 limitations
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- **X (Twitter) URLs** are JS-rendered and generally block server-side
+  scraping, so URL ingestion mostly works for article-style pages (Substack,
+  blogs, news). For tweets, use the "Paste text" option instead.
+- **PDF extraction** only handles text-based PDFs — scanned/image PDFs won't
+  extract (no OCR).
+- **Kindle e-books** can't be pulled into the app for in-app reading (DRM).
+  Kindle highlight import (via `My Clippings.txt`) is a natural future
+  addition, not built yet.
+- Highlights that would span across paragraph boundaries are clamped to the
+  paragraph where the selection starts.
+- No tags, collections, or accounts — intentionally out of scope until real
+  usage shows they're needed.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Stack
+
+Next.js (App Router) · Prisma + Postgres · Tailwind CSS · `@mozilla/readability`
+for URL/HTML extraction · `pdf-parse` for PDFs.
