@@ -10,13 +10,55 @@ export type IngestResult = {
 
 const BLOCK_SELECTOR = "p, li, blockquote, h1, h2, h3, h4, h5, h6, pre";
 
-function htmlToParagraphs(html: string): string {
+function firstFromSrcset(srcset: string | null): string | null {
+  if (!srcset) return null;
+  return srcset.split(",")[0]?.trim().split(/\s+/)[0] || null;
+}
+
+// Lazy-loaded images often leave `src` as a blank placeholder and stash the
+// real URL in one of these instead.
+function resolveImgSrc(el: Element, baseUrl?: string): string | null {
+  const raw =
+    el.getAttribute("src") ||
+    el.getAttribute("data-src") ||
+    el.getAttribute("data-original") ||
+    el.getAttribute("data-lazy-src") ||
+    firstFromSrcset(el.getAttribute("srcset")) ||
+    firstFromSrcset(el.getAttribute("data-srcset"));
+  if (!raw || raw.startsWith("data:")) return null;
+  try {
+    return new URL(raw, baseUrl).toString();
+  } catch {
+    return null;
+  }
+}
+
+// A leading image before any body text is treated as a decorative hero/cover
+// image and dropped; images inline with the text are kept in place.
+function htmlToParagraphs(html: string, baseUrl?: string): string {
   const { document } = parseHTML(`<div id="root">${html}</div>`);
-  const blocks = Array.from(document.querySelectorAll(BLOCK_SELECTOR));
-  const paragraphs = blocks
-    .map((el) => el.textContent?.replace(/\s+/g, " ").trim() ?? "")
-    .filter((text) => text.length > 0);
-  return paragraphs.join("\n\n");
+  const root = document.getElementById("root")!;
+  const blocks: string[] = [];
+  const seenImages = new Set<string>();
+  let sawText = false;
+
+  root.querySelectorAll(`${BLOCK_SELECTOR}, img`).forEach((el) => {
+    if (el.tagName === "IMG") {
+      if (!sawText) return;
+      const src = resolveImgSrc(el, baseUrl);
+      if (!src || seenImages.has(src)) return;
+      seenImages.add(src);
+      const alt = (el.getAttribute("alt") || "").replace(/[[\]]/g, "").trim();
+      blocks.push(`![${alt}](${src})`);
+      return;
+    }
+    const text = el.textContent?.replace(/\s+/g, " ").trim() ?? "";
+    if (!text) return;
+    blocks.push(text);
+    sawText = true;
+  });
+
+  return blocks.join("\n\n");
 }
 
 async function extractReadableArticle(
@@ -38,7 +80,7 @@ async function extractReadableArticle(
   return {
     title: article.title?.trim() || url || "Untitled",
     byline: article.byline?.trim() || null,
-    content: htmlToParagraphs(article.content),
+    content: htmlToParagraphs(article.content, url),
   };
 }
 
