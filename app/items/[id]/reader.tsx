@@ -53,6 +53,36 @@ function getParagraphEl(node: Node): HTMLElement | null {
   return el?.closest("[data-para-start]") ?? null;
 }
 
+function lastParagraphEl(container: HTMLElement): HTMLElement | null {
+  const paras = container.querySelectorAll<HTMLElement>("[data-para-start]");
+  return paras.length ? paras[paras.length - 1] : null;
+}
+
+function collectRangeText(
+  container: HTMLElement,
+  startPara: HTMLElement,
+  endPara: HTMLElement,
+  localStart: number,
+  localEnd: number,
+): string {
+  if (startPara === endPara) {
+    return (startPara.textContent ?? "").slice(localStart, localEnd);
+  }
+  const paras = Array.from(
+    container.querySelectorAll<HTMLElement>("[data-para-start]"),
+  );
+  const startIdx = paras.indexOf(startPara);
+  const endIdx = paras.indexOf(endPara);
+  if (startIdx === -1 || endIdx === -1 || startIdx > endIdx) return "";
+
+  const parts = [(startPara.textContent ?? "").slice(localStart)];
+  for (let i = startIdx + 1; i < endIdx; i++) {
+    parts.push(paras[i].textContent ?? "");
+  }
+  parts.push((endPara.textContent ?? "").slice(0, localEnd));
+  return parts.join("\n\n");
+}
+
 function trimSelection(text: string, start: number, end: number) {
   const leadTrim = text.length - text.trimStart().length;
   const trailTrim = text.length - text.trimEnd().length;
@@ -75,15 +105,21 @@ export function Reader({
   const router = useRouter();
 
   function handleMouseUp() {
+    const container = containerRef.current;
     const sel = window.getSelection();
-    if (!sel || sel.isCollapsed || sel.rangeCount === 0) return;
+    if (!container || !sel || sel.isCollapsed || sel.rangeCount === 0) return;
     const range = sel.getRangeAt(0);
-    if (!containerRef.current?.contains(range.commonAncestorContainer)) return;
+    if (!container.contains(range.commonAncestorContainer)) return;
 
     const startPara = getParagraphEl(range.startContainer);
     if (!startPara) return;
-    const endPara = getParagraphEl(range.endContainer);
+
+    const directEndPara = getParagraphEl(range.endContainer);
+    const endPara = directEndPara ?? lastParagraphEl(container);
+    if (!endPara) return;
+
     const paraStart = Number(startPara.dataset.paraStart);
+    const endParaStart = Number(endPara.dataset.paraStart);
 
     const startPoint = toTextPoint(range.startContainer, range.startOffset);
     if (!startPoint) return;
@@ -94,27 +130,40 @@ export function Reader({
     );
 
     let localEnd: number;
-    if (endPara === startPara) {
+    if (directEndPara === endPara) {
       const endPoint = toTextPoint(range.endContainer, range.endOffset);
       localEnd = endPoint
-        ? domPointToParagraphOffset(startPara, endPoint.node, endPoint.offset)
-        : (startPara.textContent?.length ?? 0);
+        ? domPointToParagraphOffset(endPara, endPoint.node, endPoint.offset)
+        : (endPara.textContent?.length ?? 0);
     } else {
-      localEnd = startPara.textContent?.length ?? 0;
+      localEnd = endPara.textContent?.length ?? 0;
     }
 
-    if (localEnd <= localStart) return;
+    const start = paraStart + localStart;
+    const end = endParaStart + localEnd;
+    if (end <= start) return;
 
-    const rawText = (startPara.textContent ?? "").slice(localStart, localEnd);
-    const { text, start, end } = trimSelection(
+    const rawText = collectRangeText(
+      container,
+      startPara,
+      endPara,
+      localStart,
+      localEnd,
+    );
+    const { text, start: trimmedStart, end: trimmedEnd } = trimSelection(
       rawText,
-      paraStart + localStart,
-      paraStart + localEnd,
+      start,
+      end,
     );
     if (!text) return;
 
     setNote("");
-    setSelection({ mode: "new", text, startOffset: start, endOffset: end });
+    setSelection({
+      mode: "new",
+      text,
+      startOffset: trimmedStart,
+      endOffset: trimmedEnd,
+    });
   }
 
   function handleClick(e: React.MouseEvent) {
