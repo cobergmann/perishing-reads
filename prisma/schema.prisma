@@ -30,6 +30,7 @@ model Item {
   content    String
   createdAt  DateTime    @default(now())
   highlights Highlight[]
+  progress   Int         @default(0)
 }
 
 model Highlight {

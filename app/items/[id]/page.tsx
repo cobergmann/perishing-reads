@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { renderParagraphs } from "@/lib/highlight-render";
 import { Reader } from "./reader";
+import { ProgressTracker } from "./progress-tracker";
 
 const SOURCE_LABELS: Record<string, string> = {
   SUBSTACK: "Substack",
@@ -32,6 +33,8 @@ export default async function ItemPage(props: PageProps<"/items/[id]">) {
 
   return (
     <article className="pb-32">
+      <ProgressTracker itemId={item.id} initialProgress={item.progress} />
+
       <header className="mb-10 border-b border-border pb-6">
         <h1 className="text-3xl font-reading">{item.title}</h1>
         {item.authors.length > 0 && (
