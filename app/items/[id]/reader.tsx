@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition, type ReactNode } from "react";
+import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { createHighlight, updateHighlightNote, deleteHighlight } from "./actions";
 
@@ -89,6 +89,18 @@ function trimSelection(text: string, start: number, end: number) {
   return { text: text.trim(), start: start + leadTrim, end: end - trailTrim };
 }
 
+const PENDING_HIGHLIGHT = "pending-highlight";
+
+function setPendingHighlight(range: Range) {
+  if (typeof CSS === "undefined" || !CSS.highlights) return;
+  CSS.highlights.set(PENDING_HIGHLIGHT, new Highlight(range));
+}
+
+function clearPendingHighlight() {
+  if (typeof CSS === "undefined" || !CSS.highlights) return;
+  CSS.highlights.delete(PENDING_HIGHLIGHT);
+}
+
 export function Reader({
   itemId,
   highlightsById,
@@ -99,10 +111,28 @@ export function Reader({
   children: ReactNode;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const drawerRef = useRef<HTMLDivElement>(null);
+  const pendingRangeRef = useRef<Range | null>(null);
   const [selection, setSelection] = useState<SelectionState | null>(null);
   const [note, setNote] = useState("");
   const [pending, startTransition] = useTransition();
   const router = useRouter();
+
+  // Clicking anywhere outside the drawer terminates the pending
+  // highlight/note action. A drag that produces a new text selection is
+  // left alone so it can replace the current one via handleMouseUp instead.
+  useEffect(() => {
+    if (!selection) return;
+    function handleDocMouseUp(e: MouseEvent) {
+      if (drawerRef.current?.contains(e.target as Node)) return;
+      const sel = window.getSelection();
+      if (sel && !sel.isCollapsed && sel.rangeCount > 0) return;
+      close();
+    }
+    document.addEventListener("mouseup", handleDocMouseUp);
+    return () => document.removeEventListener("mouseup", handleDocMouseUp);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selection]);
 
   function handleMouseUp() {
     const container = containerRef.current;
@@ -157,6 +187,13 @@ export function Reader({
     );
     if (!text) return;
 
+    // The selection is left as the browser's native highlight for now — it
+    // only becomes a persistent (custom) highlight once the user commits by
+    // focusing the note field or saving, so an unsaved selection doesn't
+    // look indistinguishable from an already-saved highlight.
+    clearPendingHighlight();
+    pendingRangeRef.current = range.cloneRange();
+
     setNote("");
     setSelection({
       mode: "new",
@@ -180,10 +217,19 @@ export function Reader({
   function close() {
     setSelection(null);
     window.getSelection()?.removeAllRanges();
+    clearPendingHighlight();
+    pendingRangeRef.current = null;
+  }
+
+  function commitPendingHighlight() {
+    if (!pendingRangeRef.current) return;
+    setPendingHighlight(pendingRangeRef.current);
+    window.getSelection()?.removeAllRanges();
   }
 
   function handleSaveNew() {
     if (selection?.mode !== "new") return;
+    commitPendingHighlight();
     startTransition(async () => {
       await createHighlight({
         itemId,
@@ -220,7 +266,10 @@ export function Reader({
       {children}
 
       {selection && (
-        <div className="fixed inset-x-0 bottom-0 z-50 border-t border-border-strong bg-background px-6 py-4 shadow-[0_-4px_16px_rgba(0,0,0,0.15)]">
+        <div
+          ref={drawerRef}
+          className="fixed inset-x-0 bottom-0 z-50 border-t border-border-strong bg-background px-6 py-4 shadow-[0_-4px_16px_rgba(0,0,0,0.15)]"
+        >
           <div className="mx-auto max-w-3xl space-y-3">
             <p className="font-reading text-sm italic text-muted line-clamp-2">
               &ldquo;{selection.text}&rdquo;
@@ -228,6 +277,7 @@ export function Reader({
             <textarea
               value={note}
               onChange={(e) => setNote(e.target.value)}
+              onFocus={commitPendingHighlight}
               placeholder="Add a note (optional)…"
               rows={2}
               className="w-full border border-border-strong bg-transparent px-3 py-2 text-sm focus:outline-none focus:border-foreground"

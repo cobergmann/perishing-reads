@@ -64,3 +64,7 @@ mark.highlight:hover,
 mark.highlight[data-active="true"] {
   background: var(--highlight-bg-active);
 }
+
+::highlight(pending-highlight) {
+  background-color: var(--highlight-bg-active);
+}
