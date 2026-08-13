@@ -67,3 +67,12 @@ export async function updateProgress(data: { itemId: string; progress: number })
   });
   revalidatePath("/");
 }
+
+export async function resetProgress(data: { itemId: string }) {
+  await prisma.item.update({
+    where: { id: data.itemId },
+    data: { progress: 0 },
+  });
+  revalidatePath("/");
+  revalidatePath(`/items/${data.itemId}`);
+}

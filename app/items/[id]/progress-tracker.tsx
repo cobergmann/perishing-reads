@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { updateProgress } from "./actions";
+import { resetProgress, updateProgress } from "./actions";
 
 const HIDDEN_KEY = "reading-progress-hidden";
 const SAVE_DEBOUNCE_MS = 700;
+const RESTORE_STABLE_FRAMES = 3;
+const RESTORE_MAX_WAIT_MS = 1500;
 
 export function ProgressTracker({
   itemId,
@@ -28,6 +30,7 @@ export function ProgressTracker({
 
   useEffect(() => {
     let saveTimeout: ReturnType<typeof setTimeout> | null = null;
+    let restoreRafId: number | null = null;
 
     // Persists the furthest point reached, not the live scroll position — so
     // scrolling back up (e.g. to reread something, or to reach nav) never
@@ -60,15 +63,42 @@ export function ProgressTracker({
       return { value, maxScroll };
     }
 
-    const rafId = requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        const { maxScroll } = measure();
-        if (maxScroll > 0 && initialProgress > 0 && window.scrollY < 2) {
-          window.scrollTo({ top: (initialProgress / 100) * maxScroll });
+    // Article images load lazily with no reserved width/height, so
+    // scrollHeight keeps growing for a bit after mount. Wait for it to stop
+    // changing (or give up after RESTORE_MAX_WAIT_MS) before computing the
+    // saved-position scroll target — otherwise it's calculated against a
+    // too-short page and undershoots badly (can land indistinguishable from 0%).
+    function waitForStableHeight(onStable: () => void) {
+      const start = performance.now();
+      let lastHeight = -1;
+      let stableFrames = 0;
+      function tick() {
+        const height = document.documentElement.scrollHeight;
+        if (height === lastHeight) {
+          stableFrames++;
+        } else {
+          stableFrames = 0;
+          lastHeight = height;
         }
-        measure();
-        scheduleSave();
-      });
+        if (
+          stableFrames >= RESTORE_STABLE_FRAMES ||
+          performance.now() - start > RESTORE_MAX_WAIT_MS
+        ) {
+          onStable();
+          return;
+        }
+        restoreRafId = requestAnimationFrame(tick);
+      }
+      restoreRafId = requestAnimationFrame(tick);
+    }
+
+    waitForStableHeight(() => {
+      const { maxScroll } = measure();
+      if (maxScroll > 0 && initialProgress > 0 && window.scrollY < 2) {
+        window.scrollTo({ top: (initialProgress / 100) * maxScroll });
+      }
+      measure();
+      scheduleSave();
     });
 
     function onScroll() {
@@ -87,7 +117,7 @@ export function ProgressTracker({
     document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
-      cancelAnimationFrame(rafId);
+      if (restoreRafId) cancelAnimationFrame(restoreRafId);
       window.removeEventListener("scroll", onScroll);
       document.removeEventListener("visibilitychange", onVisibilityChange);
       if (saveTimeout) clearTimeout(saveTimeout);
@@ -103,8 +133,33 @@ export function ProgressTracker({
     });
   }
 
+  // Resets both the persisted progress and the in-memory tracking refs —
+  // resetting only the DB value would get immediately overwritten by the
+  // next debounced save, since maxPercentRef would still hold the old max.
+  function handleReset() {
+    maxPercentRef.current = 0;
+    percentRef.current = 0;
+    savedRef.current = 0;
+    setPercent(0);
+    window.scrollTo(0, 0);
+    startTransition(async () => {
+      await resetProgress({ itemId });
+    });
+  }
+
   const rounded = Math.round(percent);
   const completed = rounded >= 100;
+
+  const resetButton = rounded > 0 && (
+    <button
+      onClick={handleReset}
+      aria-label="Reset reading progress"
+      title="Reset reading progress"
+      className="fixed top-[7rem] right-3 z-40 text-xs text-muted underline underline-offset-2 hover:text-foreground"
+    >
+      Reset
+    </button>
+  );
 
   if (hidden) {
     return (
@@ -139,6 +194,7 @@ export function ProgressTracker({
       >
         {completed ? "✓ Completed" : `${rounded}%`}
       </button>
+      {resetButton}
     </>
   );
 }
