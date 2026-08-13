@@ -3,13 +3,16 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { deleteItem } from "@/app/actions";
+import { resetProgress } from "@/app/items/[id]/actions";
 
 export function ItemActionsMenu({
   itemId,
   title,
+  progress,
 }: {
   itemId: string;
   title: string;
+  progress: number;
 }) {
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -43,6 +46,14 @@ export function ItemActionsMenu({
   function handleDelete() {
     startTransition(async () => {
       await deleteItem({ itemId });
+      router.refresh();
+    });
+  }
+
+  function handleResetProgress() {
+    setOpen(false);
+    startTransition(async () => {
+      await resetProgress({ itemId });
       router.refresh();
     });
   }
@@ -92,14 +103,27 @@ export function ItemActionsMenu({
               </div>
             </div>
           ) : (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => setConfirming(true)}
-              className="block w-full px-3 py-2 text-left text-sm text-red-700 hover:underline"
-            >
-              Delete article
-            </button>
+            <>
+              {progress > 0 && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={handleResetProgress}
+                  disabled={pending}
+                  className="block w-full px-3 py-2 text-left text-sm hover:underline disabled:opacity-50"
+                >
+                  Reset progress
+                </button>
+              )}
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => setConfirming(true)}
+                className="block w-full px-3 py-2 text-left text-sm text-red-700 hover:underline"
+              >
+                Delete article
+              </button>
+            </>
           )}
         </div>
       )}

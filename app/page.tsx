@@ -148,7 +148,11 @@ export default async function LibraryPage(props: PageProps<"/">) {
                       {item.progress}% read
                     </span>
                   ) : null}
-                  <ItemActionsMenu itemId={item.id} title={item.title} />
+                  <ItemActionsMenu
+                    itemId={item.id}
+                    title={item.title}
+                    progress={item.progress}
+                  />
                 </div>
               </div>
             </li>
