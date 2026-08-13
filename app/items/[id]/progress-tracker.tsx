@@ -31,16 +31,6 @@ export function ProgressTracker({
   useEffect(() => {
     let saveTimeout: ReturnType<typeof setTimeout> | null = null;
     let restoreRafId: number | null = null;
-    // Baseline for the scroll-anchor correction below. -1 means "no sample
-    // yet" so the very first measure() never treats its own initial values
-    // as a delta. lastHeight/lastScrollY always hold raw (uncorrected)
-    // samples so each event's delta is measured against what the browser
-    // actually reported last, not against a previously-adjusted value —
-    // anchorOffset is the running total that gets subtracted out instead,
-    // so repeated anchor events don't lag one event behind and drift back in.
-    let lastHeight = -1;
-    let lastScrollY = 0;
-    let anchorOffset = 0;
 
     // Persists the furthest point reached, not the live scroll position — so
     // scrolling back up (e.g. to reread something, or to reach nav) never
@@ -70,43 +60,24 @@ export function ProgressTracker({
       // and inflate progress with no corresponding reader movement).
       const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
 
-      // Lazily-loaded images with no reserved width/height grow scrollHeight
-      // after mount, including ones above the current scroll position. When
-      // that happens, native scroll anchoring shifts scrollY by roughly the
-      // same amount to keep the visible content in place — a real scrollY
-      // change, but not one the reader caused. Left uncorrected, this reads
-      // as forward progress (scrollY and scrollHeight both grow by the same
-      // delta, so the ratio trends upward) even with zero user input.
-      // Accumulate the portion of each event's scrollY delta that matches
-      // its scrollHeight delta, and subtract the running total from scrollY
-      // before computing progress.
-      if (lastHeight !== -1) {
-        const heightDelta = height - lastHeight;
-        const scrollYDelta = rawScrollY - lastScrollY;
-        if (heightDelta > 0 && scrollYDelta > 0) {
-          anchorOffset += Math.min(scrollYDelta, heightDelta);
-        }
-      }
-      lastHeight = height;
-      lastScrollY = rawScrollY;
-      const adjustedScrollY = rawScrollY - anchorOffset;
-
       const maxScroll = height - viewportHeight;
       const value =
         maxScroll <= 0
           ? 100
-          : Math.min(100, Math.max(0, (adjustedScrollY / maxScroll) * 100));
+          : Math.min(100, Math.max(0, (rawScrollY / maxScroll) * 100));
       percentRef.current = value;
       setPercent(value);
       maxPercentRef.current = Math.max(maxPercentRef.current, value);
       return { value, maxScroll };
     }
 
-    // Article images load lazily with no reserved width/height, so
-    // scrollHeight keeps growing for a bit after mount. Wait for it to stop
-    // changing (or give up after RESTORE_MAX_WAIT_MS) before computing the
-    // saved-position scroll target — otherwise it's calculated against a
-    // too-short page and undershoots badly (can land indistinguishable from 0%).
+    // Article images render at a fixed placeholder size (see ArticleImage),
+    // so scrollHeight is normally stable from first paint — this just guards
+    // against other late layout shifts (e.g. web fonts swapping in). Wait
+    // for height to stop changing (or give up after RESTORE_MAX_WAIT_MS)
+    // before computing the saved-position scroll target — otherwise it's
+    // calculated against a too-short page and undershoots badly (can land
+    // indistinguishable from 0%).
     function waitForStableHeight(onStable: () => void) {
       const start = performance.now();
       let lastHeight = -1;

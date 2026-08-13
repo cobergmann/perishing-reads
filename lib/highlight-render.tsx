@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { Highlight } from "@prisma/client";
 import type { Block, BlockType, Formatting, InlineSpan } from "./formatting";
+import { ArticleImage } from "@/app/items/[id]/article-image";
 
 const IMAGE_PATTERN = /^!\[([^\]]*)\]\((.+)\)$/;
 
@@ -177,10 +178,7 @@ export function renderParagraphs(
       const [, alt, src] = imageMatch;
       return {
         key: para.start,
-        node: (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img key={para.start} src={src} alt={alt} loading="lazy" className="mb-5 max-w-full" />
-        ),
+        node: <ArticleImage key={para.start} src={src} alt={alt} />,
       };
     }
 
