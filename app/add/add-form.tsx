@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { unstable_rethrow } from "next/navigation";
 import type { SourceType } from "@prisma/client";
+import type { Formatting } from "@/lib/formatting";
 import { extractContent, saveItem, type ExtractInput } from "./actions";
 
 type Method = "url" | "html" | "pdf" | "text";
@@ -56,6 +57,7 @@ export function AddForm() {
     source: SourceType;
     sourceUrl: string | null;
     content: string;
+    formatting?: Formatting;
   } | null>(null);
 
   async function handleExtract() {
@@ -88,6 +90,7 @@ export function AddForm() {
         source: guessSource(method, url),
         sourceUrl: method === "url" ? url : null,
         content: result.result.content,
+        formatting: result.result.formatting,
       });
     });
   }
@@ -103,6 +106,7 @@ export function AddForm() {
           source: review.source,
           sourceUrl: review.sourceUrl,
           content: review.content,
+          formatting: review.formatting,
         });
       } catch (e) {
         unstable_rethrow(e);
