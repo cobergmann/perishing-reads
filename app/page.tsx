@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import type { SourceType } from "@prisma/client";
+import { ItemActionsMenu } from "@/app/components/item-actions-menu";
 
 const SOURCE_LABELS: Record<SourceType, string> = {
   SUBSTACK: "Substack",
@@ -111,39 +112,45 @@ export default async function LibraryPage(props: PageProps<"/">) {
         <ul className="divide-y divide-border">
           {items.map((item) => (
             <li key={item.id} className="py-5">
-              <Link href={`/items/${item.id}`} className="group block">
-                <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start justify-between gap-3">
+                <Link
+                  href={`/items/${item.id}`}
+                  className="group block min-w-0 flex-1"
+                >
                   <h2 className="font-reading text-lg group-hover:underline">
                     {item.title}
                   </h2>
+                  {item.progress > 0 && item.progress < 100 && (
+                    <div className="mt-2 h-1 w-full bg-border">
+                      <div
+                        className="h-full bg-foreground"
+                        style={{ width: `${item.progress}%` }}
+                      />
+                    </div>
+                  )}
+                  <p className="mt-1 text-sm text-muted">
+                    {item.authors.length > 0
+                      ? item.authors.map((a) => a.name).join(", ") + " · "
+                      : ""}
+                    {SOURCE_LABELS[item.source]}
+                    {" · "}
+                    {item._count.highlights}{" "}
+                    {item._count.highlights === 1 ? "highlight" : "highlights"}
+                  </p>
+                </Link>
+                <div className="flex shrink-0 items-center gap-2">
                   {item.progress >= 100 ? (
-                    <span className="shrink-0 border border-success bg-success-bg px-2 py-0.5 text-xs font-medium whitespace-nowrap text-success">
+                    <span className="border border-success bg-success-bg px-2 py-0.5 text-xs font-medium whitespace-nowrap text-success">
                       ✓ Completed
                     </span>
                   ) : item.progress > 0 ? (
-                    <span className="shrink-0 text-xs whitespace-nowrap text-muted">
+                    <span className="text-xs whitespace-nowrap text-muted">
                       {item.progress}% read
                     </span>
                   ) : null}
+                  <ItemActionsMenu itemId={item.id} title={item.title} />
                 </div>
-                {item.progress > 0 && item.progress < 100 && (
-                  <div className="mt-2 h-1 w-full bg-border">
-                    <div
-                      className="h-full bg-foreground"
-                      style={{ width: `${item.progress}%` }}
-                    />
-                  </div>
-                )}
-                <p className="mt-1 text-sm text-muted">
-                  {item.authors.length > 0
-                    ? item.authors.map((a) => a.name).join(", ") + " · "
-                    : ""}
-                  {SOURCE_LABELS[item.source]}
-                  {" · "}
-                  {item._count.highlights}{" "}
-                  {item._count.highlights === 1 ? "highlight" : "highlights"}
-                </p>
-              </Link>
+              </div>
             </li>
           ))}
         </ul>
