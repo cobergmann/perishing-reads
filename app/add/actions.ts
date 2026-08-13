@@ -10,6 +10,7 @@ import {
   extractFromUrl,
   type IngestResult,
 } from "@/lib/ingestion";
+import type { Formatting } from "@/lib/formatting";
 import type { SourceType } from "@prisma/client";
 
 export type ExtractInput =
@@ -60,6 +61,7 @@ export async function saveItem(data: {
   source: SourceType;
   sourceUrl: string | null;
   content: string;
+  formatting?: Formatting;
 }) {
   const title = data.title.trim();
   const content = data.content.trim();
@@ -74,6 +76,7 @@ export async function saveItem(data: {
       source: data.source,
       sourceUrl: data.sourceUrl,
       content,
+      formatting: data.formatting ?? undefined,
       authors: {
         connectOrCreate: authorNames.map((name) => ({
           where: { name },

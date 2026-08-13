@@ -1,4 +1,6 @@
 import { chromium } from "playwright";
+import { parseHTML } from "linkedom";
+import { buildContent } from "./formatting";
 import type { IngestResult } from "./ingestion";
 
 const CONTENT_SELECTOR =
@@ -8,12 +10,18 @@ const CONTENT_SELECTOR =
 // no closures over the outer module. X only puts the title/body text in the
 // DOM after its client-side JS runs, so a plain fetch() never sees it; this
 // walks the DOM the way a real browser would.
+//
+// This only cleans up X's markup and hands back plain HTML — it does NOT
+// parse formatting itself. extractFromXUrl() below runs that HTML through
+// the same buildContent() used for regular URL/HTML imports, so there's one
+// formatting parser for every source, not a second copy living in here.
 function extractFromDom() {
   const CTA_STRINGS = [
     "Want to publish your own Article?",
     "Show this thread",
     "Show more",
   ];
+  const LEAF_SELECTOR = "div, p, li, h1, h2, h3, blockquote";
 
   const titleEl = document.querySelector(
     '[data-testid="twitter-article-title"]',
@@ -54,50 +62,41 @@ function extractFromDom() {
     return true;
   }
 
+  if (titleEl) titleEl.remove();
+
+  container.querySelectorAll("img").forEach((img) => {
+    if (!isContentImage(img)) img.remove();
+  });
+
+  // Strip noise (empty/count/CTA/duplicate text) and rename leaf text <div>s
+  // to <p> — X doesn't use real <p> tags, but buildContent()'s selector
+  // expects them. The page is torn down right after this call, so mutating
+  // it directly (instead of a defensive clone) is safe.
   const seen = new Set<string>();
-  const blocks: string[] = [];
   let hasText = false;
-  container
-    .querySelectorAll("div, p, li, h1, h2, h3, blockquote, img")
-    .forEach((el) => {
-      if (titleEl && (el === titleEl || titleEl.contains(el))) return;
-
-      if (el.tagName === "IMG") {
-        if (!isContentImage(el)) return;
-        const src = (el as HTMLImageElement).currentSrc || (el as HTMLImageElement).src;
-        const key = src.split("?")[0];
-        if (seen.has(key)) return;
-        seen.add(key);
-        let url = src;
-        try {
-          const u = new URL(src);
-          if (u.searchParams.has("name")) u.searchParams.set("name", "large");
-          url = u.toString();
-        } catch {
-          // keep raw src
-        }
-        const alt = (el.getAttribute("alt") || "").replace(/[[\]]/g, "").trim();
-        blocks.push(`![${alt}](${url})`);
-        return;
-      }
-
-      const hasBlockChild = Array.from(el.children).some((c) =>
-        ["DIV", "P", "LI", "H1", "H2", "H3", "BLOCKQUOTE"].includes(c.tagName),
-      );
-      if (hasBlockChild) return;
-
-      const text = (el.textContent || "").replace(/\s+/g, " ").trim();
-      if (!text || text.length < 2) return;
-      if (/^[\d.,]+[KkMm]?$/.test(text)) return; // like/reply/view counts
-      if (CTA_STRINGS.some((cta) => text.includes(cta))) return;
-      if (seen.has(text)) return;
-      seen.add(text);
-      blocks.push(text);
-      hasText = true;
-    });
+  container.querySelectorAll(LEAF_SELECTOR).forEach((el) => {
+    if (!el.isConnected || el.querySelector(LEAF_SELECTOR)) return;
+    const text = (el.textContent || "").replace(/\s+/g, " ").trim();
+    if (
+      text.length < 2 ||
+      /^[\d.,]+[KkMm]?$/.test(text) ||
+      CTA_STRINGS.some((cta) => text.includes(cta)) ||
+      seen.has(text)
+    ) {
+      el.remove();
+      return;
+    }
+    seen.add(text);
+    hasText = true;
+    if (el.tagName === "DIV") {
+      const p = document.createElement("p");
+      p.innerHTML = el.innerHTML;
+      el.replaceWith(p);
+    }
+  });
 
   if (!hasText) return null;
-  return { title, author, content: blocks.join("\n\n") };
+  return { title, author, html: container.innerHTML };
 }
 
 export async function extractFromXUrl(url: string): Promise<IngestResult> {
@@ -155,10 +154,15 @@ export async function extractFromXUrl(url: string): Promise<IngestResult> {
       throw new Error("Couldn't extract any text from this X post.");
     }
 
+    const { document: contentDoc } = parseHTML(`<div id="root">${extracted.html}</div>`);
+    const root = contentDoc.getElementById("root")!;
+    const { content, formatting } = buildContent(root, url);
+
     return {
       title: extracted.title,
       byline: extracted.author || null,
-      content: extracted.content,
+      content,
+      formatting,
     };
   } finally {
     await browser.close();

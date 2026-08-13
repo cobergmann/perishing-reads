@@ -28,6 +28,7 @@ model Item {
   source     SourceType
   sourceUrl  String?
   content    String
+  formatting Json?
   createdAt  DateTime    @default(now())
   highlights Highlight[]
   progress   Int         @default(0)

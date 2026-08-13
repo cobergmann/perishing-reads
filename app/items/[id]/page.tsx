@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { renderParagraphs } from "@/lib/highlight-render";
+import type { Formatting } from "@/lib/formatting";
 import { Reader } from "./reader";
 import { ProgressTracker } from "./progress-tracker";
 
@@ -26,7 +27,11 @@ export default async function ItemPage(props: PageProps<"/items/[id]">) {
 
   if (!item) notFound();
 
-  const paragraphs = renderParagraphs(item.content, item.highlights);
+  const paragraphs = renderParagraphs(
+    item.content,
+    item.highlights,
+    item.formatting as Formatting | null,
+  );
   const highlightsById = Object.fromEntries(
     item.highlights.map((h) => [h.id, { text: h.text, note: h.note }]),
   );
