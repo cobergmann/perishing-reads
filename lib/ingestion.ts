@@ -1,6 +1,5 @@
 import { Readability } from "@mozilla/readability";
 import { parseHTML } from "linkedom";
-import { PDFParse } from "pdf-parse";
 import { buildContent, type Formatting } from "./formatting";
 
 export type IngestResult = {
@@ -94,6 +93,7 @@ export async function extractFromPdf(
   data: Buffer | Uint8Array,
   fallbackTitle: string,
 ): Promise<IngestResult> {
+  const { PDFParse } = await import("pdf-parse");
   const parser = new PDFParse({ data });
   try {
     // pdf-parse doesn't support concurrent calls against the same parser
