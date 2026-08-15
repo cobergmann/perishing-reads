@@ -45,11 +45,19 @@ export default async function LibraryPage(props: PageProps<"/">) {
 
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-reading">Library</h1>
-        <p className="mt-1 text-sm text-muted">
-          Everything you&rsquo;ve brought in to read.
-        </p>
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-reading">Library</h1>
+          <p className="mt-1 text-sm text-muted">
+            Everything you&rsquo;ve brought in to read.
+          </p>
+        </div>
+        <Link
+          href="/add"
+          className="shrink-0 border border-border-strong px-3 py-1 text-sm text-foreground hover:bg-foreground hover:text-background transition-colors"
+        >
+          + Add
+        </Link>
       </div>
 
       <form
