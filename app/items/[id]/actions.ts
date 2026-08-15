@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { requireUserId } from "@/lib/supabase/dal";
 
 export async function createHighlight(data: {
   itemId: string;
@@ -10,8 +11,9 @@ export async function createHighlight(data: {
   endOffset: number;
   note: string | null;
 }) {
-  const item = await prisma.item.findUnique({
-    where: { id: data.itemId },
+  const userId = await requireUserId();
+  const item = await prisma.item.findFirst({
+    where: { id: data.itemId, userId },
     select: { content: true },
   });
   if (!item) throw new Error("Item not found.");
@@ -42,7 +44,14 @@ export async function updateHighlightNote(data: {
   highlightId: string;
   note: string | null;
 }) {
-  const highlight = await prisma.highlight.update({
+  const userId = await requireUserId();
+  const highlight = await prisma.highlight.findFirst({
+    where: { id: data.highlightId, item: { userId } },
+    select: { itemId: true },
+  });
+  if (!highlight) throw new Error("Highlight not found.");
+
+  await prisma.highlight.update({
     where: { id: data.highlightId },
     data: { note: data.note },
   });
@@ -51,26 +60,33 @@ export async function updateHighlightNote(data: {
 }
 
 export async function deleteHighlight(data: { highlightId: string }) {
-  const highlight = await prisma.highlight.delete({
-    where: { id: data.highlightId },
+  const userId = await requireUserId();
+  const highlight = await prisma.highlight.findFirst({
+    where: { id: data.highlightId, item: { userId } },
+    select: { itemId: true },
   });
+  if (!highlight) throw new Error("Highlight not found.");
+
+  await prisma.highlight.delete({ where: { id: data.highlightId } });
   revalidatePath(`/items/${highlight.itemId}`);
   revalidatePath("/highlights");
   revalidatePath("/");
 }
 
 export async function updateProgress(data: { itemId: string; progress: number }) {
+  const userId = await requireUserId();
   const progress = Math.max(0, Math.min(100, Math.round(data.progress)));
-  await prisma.item.update({
-    where: { id: data.itemId },
+  await prisma.item.updateMany({
+    where: { id: data.itemId, userId },
     data: { progress },
   });
   revalidatePath("/");
 }
 
 export async function resetProgress(data: { itemId: string }) {
-  await prisma.item.update({
-    where: { id: data.itemId },
+  const userId = await requireUserId();
+  await prisma.item.updateMany({
+    where: { id: data.itemId, userId },
     data: { progress: 0 },
   });
   revalidatePath("/");

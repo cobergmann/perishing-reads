@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { signOut } from "@/app/auth/actions";
 
 const links = [
   { href: "/", label: "Library" },
   { href: "/highlights", label: "All Highlights" },
 ];
 
-export function Nav() {
+export function Nav({ email }: { email: string | null }) {
   const pathname = usePathname();
 
   return (
@@ -21,31 +22,48 @@ export function Nav() {
           Perishing Reads
         </Link>
         <nav className="flex items-center gap-6 text-sm">
-          {links.map((link) => {
-            const active =
-              link.href === "/"
-                ? pathname === "/"
-                : pathname.startsWith(link.href);
-            return (
+          {email ? (
+            <>
+              {links.map((link) => {
+                const active =
+                  link.href === "/"
+                    ? pathname === "/"
+                    : pathname.startsWith(link.href);
+                return (
+                  <Link
+                    key={link.href}
+                    href={link.href}
+                    className={
+                      active
+                        ? "text-foreground underline underline-offset-4"
+                        : "text-muted hover:text-foreground"
+                    }
+                  >
+                    {link.label}
+                  </Link>
+                );
+              })}
               <Link
-                key={link.href}
-                href={link.href}
-                className={
-                  active
-                    ? "text-foreground underline underline-offset-4"
-                    : "text-muted hover:text-foreground"
-                }
+                href="/add"
+                className="border border-border-strong px-3 py-1 text-foreground hover:bg-foreground hover:text-background transition-colors"
               >
-                {link.label}
+                + Add
               </Link>
-            );
-          })}
-          <Link
-            href="/add"
-            className="border border-border-strong px-3 py-1 text-foreground hover:bg-foreground hover:text-background transition-colors"
-          >
-            + Add
-          </Link>
+              <span className="hidden text-muted sm:inline">{email}</span>
+              <form action={signOut}>
+                <button type="submit" className="text-muted hover:text-foreground">
+                  Sign out
+                </button>
+              </form>
+            </>
+          ) : (
+            <Link
+              href="/login"
+              className="border border-border-strong px-3 py-1 text-foreground hover:bg-foreground hover:text-background transition-colors"
+            >
+              Sign in
+            </Link>
+          )}
         </nav>
       </div>
     </header>

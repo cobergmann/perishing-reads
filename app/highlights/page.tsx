@@ -1,19 +1,24 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
+import { requireUserId } from "@/lib/supabase/dal";
 
 export default async function HighlightsPage(props: PageProps<"/highlights">) {
+  const userId = await requireUserId();
   const sp = await props.searchParams;
   const q = typeof sp.q === "string" ? sp.q.trim() : "";
 
   const highlights = await prisma.highlight.findMany({
-    where: q
-      ? {
-          OR: [
-            { text: { contains: q, mode: "insensitive" } },
-            { note: { contains: q, mode: "insensitive" } },
-          ],
-        }
-      : undefined,
+    where: {
+      item: { userId },
+      ...(q
+        ? {
+            OR: [
+              { text: { contains: q, mode: "insensitive" } },
+              { note: { contains: q, mode: "insensitive" } },
+            ],
+          }
+        : {}),
+    },
     include: { item: { select: { id: true, title: true } } },
     orderBy: { createdAt: "desc" },
   });

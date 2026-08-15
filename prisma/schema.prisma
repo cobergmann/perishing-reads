@@ -23,6 +23,7 @@ model Author {
 
 model Item {
   id         String      @id @default(cuid())
+  userId     String
   title      String
   authors    Author[]
   source     SourceType
@@ -32,6 +33,8 @@ model Item {
   createdAt  DateTime    @default(now())
   highlights Highlight[]
   progress   Int         @default(0)
+
+  @@index([userId])
 }
 
 model Highlight {

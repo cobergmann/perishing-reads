@@ -2,6 +2,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import type { SourceType } from "@prisma/client";
 import { ItemActionsMenu } from "@/app/components/item-actions-menu";
+import { requireUserId } from "@/lib/supabase/dal";
 
 const SOURCE_LABELS: Record<SourceType, string> = {
   SUBSTACK: "Substack",
@@ -15,6 +16,7 @@ const SOURCE_LABELS: Record<SourceType, string> = {
 const SOURCE_VALUES = Object.keys(SOURCE_LABELS) as SourceType[];
 
 export default async function LibraryPage(props: PageProps<"/">) {
+  const userId = await requireUserId();
   const sp = await props.searchParams;
   const q = typeof sp.q === "string" ? sp.q.trim() : "";
   const source = typeof sp.source === "string" ? sp.source : "";
@@ -24,6 +26,7 @@ export default async function LibraryPage(props: PageProps<"/">) {
     prisma.item.findMany({
       where: {
         AND: [
+          { userId },
           q ? { title: { contains: q, mode: "insensitive" } } : {},
           source ? { source: source as SourceType } : {},
           author ? { authors: { some: { name: author } } } : {},
@@ -32,7 +35,10 @@ export default async function LibraryPage(props: PageProps<"/">) {
       include: { authors: true, _count: { select: { highlights: true } } },
       orderBy: { createdAt: "desc" },
     }),
-    prisma.author.findMany({ orderBy: { name: "asc" } }),
+    prisma.author.findMany({
+      where: { items: { some: { userId } } },
+      orderBy: { name: "asc" },
+    }),
   ]);
 
   const hasFilters = q || source || author;

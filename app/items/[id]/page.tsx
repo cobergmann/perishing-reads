@@ -4,6 +4,7 @@ import { renderParagraphs } from "@/lib/highlight-render";
 import type { Formatting } from "@/lib/formatting";
 import { Reader } from "./reader";
 import { ProgressTracker } from "./progress-tracker";
+import { requireUserId } from "@/lib/supabase/dal";
 
 const SOURCE_LABELS: Record<string, string> = {
   SUBSTACK: "Substack",
@@ -15,10 +16,11 @@ const SOURCE_LABELS: Record<string, string> = {
 };
 
 export default async function ItemPage(props: PageProps<"/items/[id]">) {
+  const userId = await requireUserId();
   const { id } = await props.params;
 
-  const item = await prisma.item.findUnique({
-    where: { id },
+  const item = await prisma.item.findFirst({
+    where: { id, userId },
     include: {
       authors: true,
       highlights: { orderBy: { startOffset: "asc" } },
