@@ -1,11 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { checkUsernameAvailable } from "@/app/auth/actions";
 import { validateUsername } from "@/lib/username";
 
-export function UsernameField() {
-  const [value, setValue] = useState("");
+export function UsernameField({
+  initialValue = "",
+  checkAvailability,
+}: {
+  initialValue?: string;
+  checkAvailability: (username: string) => Promise<boolean>;
+}) {
+  const [value, setValue] = useState(initialValue);
   const [checked, setChecked] = useState<{ username: string; available: boolean } | null>(null);
   const requestId = useRef(0);
 
@@ -19,13 +24,13 @@ export function UsernameField() {
 
     const id = ++requestId.current;
     const timeout = setTimeout(async () => {
-      const available = await checkUsernameAvailable(trimmed);
+      const available = await checkAvailability(trimmed);
       if (requestId.current !== id) return;
       setChecked({ username: trimmed, available });
     }, 400);
 
     return () => clearTimeout(timeout);
-  }, [value]);
+  }, [value, checkAvailability]);
 
   return (
     <div>

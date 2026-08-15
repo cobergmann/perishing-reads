@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getProfile } from "@/lib/profile";
+import { checkUsernameAvailable } from "@/app/auth/actions";
 import { UsernameField } from "@/app/signup/username-field";
 import { completeProfile } from "./actions";
 
@@ -78,7 +79,7 @@ export default async function OnboardingPage(props: PageProps<"/onboarding">) {
             />
           </div>
         </div>
-        <UsernameField />
+        <UsernameField checkAvailability={checkUsernameAvailable} />
         <button
           type="submit"
           className="w-full border border-foreground bg-foreground px-4 py-2 text-sm text-background"

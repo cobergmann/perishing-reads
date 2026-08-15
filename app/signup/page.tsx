@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { signUpWithPassword, signInWithGoogle } from "@/app/auth/actions";
+import { checkUsernameAvailable, signUpWithPassword, signInWithGoogle } from "@/app/auth/actions";
 import { UsernameField } from "./username-field";
 
 export default async function SignupPage(props: PageProps<"/signup">) {
@@ -48,7 +48,7 @@ export default async function SignupPage(props: PageProps<"/signup">) {
             />
           </div>
         </div>
-        <UsernameField />
+        <UsernameField checkAvailability={checkUsernameAvailable} />
         <div>
           <label htmlFor="email" className="block text-sm text-muted">
             Email
