@@ -15,6 +15,15 @@ enum SourceType {
   OTHER
 }
 
+model Profile {
+  id            String   @id
+  username      String
+  usernameLower String   @unique
+  firstName     String
+  lastName      String
+  createdAt     DateTime @default(now())
+}
+
 model Author {
   id    String @id @default(cuid())
   name  String @unique

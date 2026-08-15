@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { signUpWithPassword, signInWithGoogle } from "@/app/auth/actions";
+import { checkUsernameAvailable, signUpWithPassword, signInWithGoogle } from "@/app/auth/actions";
+import { UsernameField } from "./username-field";
 
 export default async function SignupPage(props: PageProps<"/signup">) {
   const sp = await props.searchParams;
@@ -21,6 +22,33 @@ export default async function SignupPage(props: PageProps<"/signup">) {
       )}
 
       <form action={signUpWithPassword} className="space-y-4">
+        <div className="flex gap-4">
+          <div className="flex-1">
+            <label htmlFor="firstName" className="block text-sm text-muted">
+              First name
+            </label>
+            <input
+              id="firstName"
+              name="firstName"
+              type="text"
+              required
+              className="mt-1 w-full border border-border-strong bg-transparent px-3 py-2 focus:outline-none focus:border-foreground"
+            />
+          </div>
+          <div className="flex-1">
+            <label htmlFor="lastName" className="block text-sm text-muted">
+              Last name
+            </label>
+            <input
+              id="lastName"
+              name="lastName"
+              type="text"
+              required
+              className="mt-1 w-full border border-border-strong bg-transparent px-3 py-2 focus:outline-none focus:border-foreground"
+            />
+          </div>
+        </div>
+        <UsernameField checkAvailability={checkUsernameAvailable} />
         <div>
           <label htmlFor="email" className="block text-sm text-muted">
             Email
