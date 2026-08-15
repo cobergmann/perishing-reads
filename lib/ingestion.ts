@@ -48,8 +48,9 @@ function isXUrl(url: string): boolean {
 
 export async function extractFromUrl(url: string): Promise<IngestResult> {
   if (isXUrl(url)) {
-    const { extractFromXUrl } = await import("./x-ingestion");
-    return extractFromXUrl(url);
+    throw new Error(
+      "X import isn't supported yet — paste the text directly instead.",
+    );
   }
 
   let response: Response;
