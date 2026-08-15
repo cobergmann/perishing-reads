@@ -10,6 +10,8 @@
   --highlight-bg-active: #fbe488;
   --success: #3f7d4f;
   --success-bg: #e7f0e5;
+  --danger: #b3432c;
+  --danger-bg: #f6e6e1;
 }
 
 @theme inline {
@@ -22,6 +24,8 @@
   --color-highlight-active: var(--highlight-bg-active);
   --color-success: var(--success);
   --color-success-bg: var(--success-bg);
+  --color-danger: var(--danger);
+  --color-danger-bg: var(--danger-bg);
   --font-serif: var(--font-source-serif);
   --font-sans: var(--font-inter);
 }
@@ -37,6 +41,8 @@
     --highlight-bg-active: rgba(250, 204, 21, 0.38);
     --success: #7fbf8f;
     --success-bg: rgba(127, 191, 143, 0.14);
+    --danger: #e0836a;
+    --danger-bg: rgba(224, 131, 106, 0.14);
   }
 }
 

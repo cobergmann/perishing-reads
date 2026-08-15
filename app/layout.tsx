@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Inter, Source_Serif_4 } from "next/font/google";
 import { Nav } from "./components/nav";
+import { createClient } from "@/lib/supabase/server";
 import "./globals.css";
 
 const inter = Inter({
@@ -18,14 +19,17 @@ export const metadata: Metadata = {
   description: "A quiet, central place for everything you've read and highlighted.",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getClaims();
+
   return (
     <html
       lang="en"
       className={`${inter.variable} ${sourceSerif.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
-        <Nav />
+        <Nav email={data?.claims?.email ?? null} />
         <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-10">
           {children}
         </main>

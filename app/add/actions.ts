@@ -12,6 +12,7 @@ import {
 } from "@/lib/ingestion";
 import type { Formatting } from "@/lib/formatting";
 import type { SourceType } from "@prisma/client";
+import { requireUserId } from "@/lib/supabase/dal";
 
 export type ExtractInput =
   | { method: "url"; url: string }
@@ -63,6 +64,7 @@ export async function saveItem(data: {
   content: string;
   formatting?: Formatting;
 }) {
+  const userId = await requireUserId();
   const title = data.title.trim();
   const content = data.content.trim();
   if (!title) throw new Error("Title is required.");
@@ -72,6 +74,7 @@ export async function saveItem(data: {
 
   const item = await prisma.item.create({
     data: {
+      userId,
       title,
       source: data.source,
       sourceUrl: data.sourceUrl,
