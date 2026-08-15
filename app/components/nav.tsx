@@ -43,12 +43,6 @@ export function Nav({ email }: { email: string | null }) {
                   </Link>
                 );
               })}
-              <Link
-                href="/add"
-                className="border border-border-strong px-3 py-1 text-foreground hover:bg-foreground hover:text-background transition-colors"
-              >
-                + Add
-              </Link>
               <span className="hidden text-muted sm:inline">{email}</span>
               <form action={signOut}>
                 <button type="submit" className="text-muted hover:text-foreground">
