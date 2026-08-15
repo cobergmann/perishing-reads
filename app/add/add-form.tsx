@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { unstable_rethrow } from "next/navigation";
 import type { SourceType } from "@prisma/client";
 import type { Formatting } from "@/lib/formatting";
+import { MAX_PDF_BYTES, PDF_TOO_LARGE_MESSAGE } from "@/lib/limits";
 import { extractContent, saveItem, type ExtractInput } from "./actions";
 
 type Method = "url" | "html" | "pdf" | "text";
@@ -72,6 +73,10 @@ export function AddForm() {
     } else {
       if (!pdfFile) {
         setError("Choose a PDF file first.");
+        return;
+      }
+      if (pdfFile.size > MAX_PDF_BYTES) {
+        setError(PDF_TOO_LARGE_MESSAGE);
         return;
       }
       const base64 = await fileToBase64(pdfFile);
@@ -252,7 +257,11 @@ export function AddForm() {
         <input
           type="file"
           accept="application/pdf"
-          onChange={(e) => setPdfFile(e.target.files?.[0] ?? null)}
+          onChange={(e) => {
+            const file = e.target.files?.[0] ?? null;
+            setPdfFile(file);
+            setError(file && file.size > MAX_PDF_BYTES ? PDF_TOO_LARGE_MESSAGE : null);
+          }}
           className="w-full border border-border-strong bg-transparent px-3 py-2 text-sm"
         />
       )}
