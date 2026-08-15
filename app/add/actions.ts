@@ -13,6 +13,7 @@ import {
 import type { Formatting } from "@/lib/formatting";
 import type { SourceType } from "@prisma/client";
 import { requireUserId } from "@/lib/supabase/dal";
+import { MAX_PDF_BYTES, PDF_TOO_LARGE_MESSAGE } from "@/lib/limits";
 
 export type ExtractInput =
   | { method: "url"; url: string }
@@ -40,6 +41,7 @@ export async function extractContent(
         break;
       case "pdf": {
         const buffer = Buffer.from(input.base64, "base64");
+        if (buffer.length > MAX_PDF_BYTES) throw new Error(PDF_TOO_LARGE_MESSAGE);
         result = await extractFromPdf(
           buffer,
           input.filename.replace(/\.pdf$/i, "") || "Untitled",
