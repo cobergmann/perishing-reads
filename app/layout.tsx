@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Inter, Source_Serif_4 } from "next/font/google";
 import { Nav } from "./components/nav";
 import { createClient } from "@/lib/supabase/server";
+import { getProfile } from "@/lib/profile";
 import "./globals.css";
 
 const inter = Inter({
@@ -22,6 +23,8 @@ export const metadata: Metadata = {
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
+  const claims = data?.claims;
+  const profile = claims?.sub ? await getProfile(claims.sub) : null;
 
   return (
     <html
@@ -29,7 +32,12 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       className={`${inter.variable} ${sourceSerif.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
-        <Nav email={data?.claims?.email ?? null} />
+        <Nav
+          email={claims?.email ?? null}
+          username={profile?.username ?? null}
+          firstName={profile?.firstName ?? null}
+          lastName={profile?.lastName ?? null}
+        />
         <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-10">
           {children}
         </main>
