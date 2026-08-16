@@ -113,10 +113,26 @@ export function Reader({
   const containerRef = useRef<HTMLDivElement>(null);
   const drawerRef = useRef<HTMLDivElement>(null);
   const pendingRangeRef = useRef<Range | null>(null);
+  const awaitingCreateRefreshRef = useRef(false);
   const [selection, setSelection] = useState<SelectionState | null>(null);
   const [note, setNote] = useState("");
   const [pending, startTransition] = useTransition();
   const router = useRouter();
+
+  // The CSS custom highlight applied by commitPendingHighlight() is what
+  // makes a just-saved highlight appear instantly. It has to survive past
+  // the server-action write and stay up until router.refresh() actually
+  // commits the real <mark>-rendered content — otherwise there's a visible
+  // gap (text briefly reverts to unhighlighted) while the refresh round
+  // trip is in flight, which is much more noticeable on a slow deploy than
+  // it is locally.
+  useEffect(() => {
+    if (!pending && awaitingCreateRefreshRef.current) {
+      clearPendingHighlight();
+      pendingRangeRef.current = null;
+      awaitingCreateRefreshRef.current = false;
+    }
+  }, [pending]);
 
   // Clicking anywhere outside the drawer terminates the pending
   // highlight/note action. A drag that produces a new text selection is
@@ -230,16 +246,22 @@ export function Reader({
   function handleSaveNew() {
     if (selection?.mode !== "new") return;
     commitPendingHighlight();
+    awaitingCreateRefreshRef.current = true;
+    // Hide the drawer right away but leave the pending highlight and its
+    // range alone — they're cleared once the refresh above actually lands.
+    setSelection(null);
     startTransition(async () => {
-      await createHighlight({
-        itemId,
-        text: selection.text,
-        startOffset: selection.startOffset,
-        endOffset: selection.endOffset,
-        note: note.trim() || null,
-      });
-      close();
-      router.refresh();
+      try {
+        await createHighlight({
+          itemId,
+          text: selection.text,
+          startOffset: selection.startOffset,
+          endOffset: selection.endOffset,
+          note: note.trim() || null,
+        });
+      } finally {
+        router.refresh();
+      }
     });
   }
 
@@ -254,10 +276,31 @@ export function Reader({
 
   function handleDelete() {
     if (selection?.mode !== "edit") return;
+    const highlightId = selection.id;
+
+    // Make the <mark> look unhighlighted immediately instead of waiting for
+    // the server round trip + refresh to confirm the deletion — the refresh
+    // still runs below to bring in the real (mark-free) content. This only
+    // restyles the node rather than removing it from the tree: the marks
+    // are owned by React (rendered server-side into `children`), so ripping
+    // one out with replaceWith/removeChild here would desync the DOM from
+    // React's fiber tree and crash on the next reconciliation.
+    const marks = containerRef.current?.querySelectorAll<HTMLElement>(
+      `mark[data-highlight-id="${CSS.escape(highlightId)}"]`,
+    );
+    marks?.forEach((mark) => {
+      mark.style.background = "transparent";
+      mark.style.cursor = "default";
+      mark.removeAttribute("data-highlight-id");
+    });
+
+    close();
     startTransition(async () => {
-      await deleteHighlight({ highlightId: selection.id });
-      close();
-      router.refresh();
+      try {
+        await deleteHighlight({ highlightId });
+      } finally {
+        router.refresh();
+      }
     });
   }
 
