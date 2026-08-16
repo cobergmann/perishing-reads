@@ -74,3 +74,10 @@ mark.highlight[data-active="true"] {
 ::highlight(pending-highlight) {
   background-color: var(--highlight-bg-active);
 }
+
+/* Applied the moment Save is clicked, replacing pending-highlight — it has
+   to match mark.highlight's resting color exactly, since from this point
+   the highlight is visually "done" even while the server confirms it. */
+::highlight(saving-highlight) {
+  background-color: var(--highlight-bg);
+}

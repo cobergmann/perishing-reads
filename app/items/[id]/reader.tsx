@@ -89,16 +89,22 @@ function trimSelection(text: string, start: number, end: number) {
   return { text: text.trim(), start: start + leadTrim, end: end - trailTrim };
 }
 
+// "pending" (drafting, not yet saved — --highlight-bg-active) and "saving"
+// (Save clicked, awaiting server confirmation — --highlight-bg, matching a
+// finished mark.highlight exactly) are two different CSS custom highlights
+// so the color used during the network wait never has to shift once the
+// real <mark> lands.
 const PENDING_HIGHLIGHT = "pending-highlight";
+const SAVING_HIGHLIGHT = "saving-highlight";
 
-function setPendingHighlight(range: Range) {
+function setCustomHighlight(name: string, range: Range) {
   if (typeof CSS === "undefined" || !CSS.highlights) return;
-  CSS.highlights.set(PENDING_HIGHLIGHT, new Highlight(range));
+  CSS.highlights.set(name, new Highlight(range));
 }
 
-function clearPendingHighlight() {
+function clearCustomHighlight(name: string) {
   if (typeof CSS === "undefined" || !CSS.highlights) return;
-  CSS.highlights.delete(PENDING_HIGHLIGHT);
+  CSS.highlights.delete(name);
 }
 
 export function Reader({
@@ -119,16 +125,16 @@ export function Reader({
   const [pending, startTransition] = useTransition();
   const router = useRouter();
 
-  // The CSS custom highlight applied by commitPendingHighlight() is what
-  // makes a just-saved highlight appear instantly. It has to survive past
-  // the server-action write and stay up until router.refresh() actually
+  // The saving-highlight applied in handleSaveNew is what makes a
+  // just-saved highlight appear instantly. It has to survive past the
+  // server-action write and stay up until router.refresh() actually
   // commits the real <mark>-rendered content — otherwise there's a visible
   // gap (text briefly reverts to unhighlighted) while the refresh round
   // trip is in flight, which is much more noticeable on a slow deploy than
   // it is locally.
   useEffect(() => {
     if (!pending && awaitingCreateRefreshRef.current) {
-      clearPendingHighlight();
+      clearCustomHighlight(SAVING_HIGHLIGHT);
       pendingRangeRef.current = null;
       awaitingCreateRefreshRef.current = false;
     }
@@ -207,7 +213,7 @@ export function Reader({
     // only becomes a persistent (custom) highlight once the user commits by
     // focusing the note field or saving, so an unsaved selection doesn't
     // look indistinguishable from an already-saved highlight.
-    clearPendingHighlight();
+    clearCustomHighlight(PENDING_HIGHLIGHT);
     pendingRangeRef.current = range.cloneRange();
 
     setNote("");
@@ -233,21 +239,26 @@ export function Reader({
   function close() {
     setSelection(null);
     window.getSelection()?.removeAllRanges();
-    clearPendingHighlight();
+    clearCustomHighlight(PENDING_HIGHLIGHT);
     pendingRangeRef.current = null;
   }
 
   function commitPendingHighlight() {
     if (!pendingRangeRef.current) return;
-    setPendingHighlight(pendingRangeRef.current);
+    setCustomHighlight(PENDING_HIGHLIGHT, pendingRangeRef.current);
     window.getSelection()?.removeAllRanges();
   }
 
   function handleSaveNew() {
-    if (selection?.mode !== "new") return;
-    commitPendingHighlight();
+    if (selection?.mode !== "new" || !pendingRangeRef.current) return;
+    // Switch straight to the saving-highlight (same color as a finished
+    // mark.highlight) rather than the pending-highlight's drafting shade —
+    // once Save is clicked the highlight should already look "done".
+    clearCustomHighlight(PENDING_HIGHLIGHT);
+    setCustomHighlight(SAVING_HIGHLIGHT, pendingRangeRef.current);
+    window.getSelection()?.removeAllRanges();
     awaitingCreateRefreshRef.current = true;
-    // Hide the drawer right away but leave the pending highlight and its
+    // Hide the drawer right away but leave the saving highlight and its
     // range alone — they're cleared once the refresh above actually lands.
     setSelection(null);
     startTransition(async () => {
