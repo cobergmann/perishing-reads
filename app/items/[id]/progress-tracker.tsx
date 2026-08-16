@@ -50,7 +50,40 @@ export function ProgressTracker({
       saveTimeout = setTimeout(persist, SAVE_DEBOUNCE_MS);
     }
 
+    // Set the instant the user does something that will navigate this tab
+    // away (clicking a link, browser back/forward). Once true, measure()
+    // stops reading page geometry entirely, so a scroll event that fires
+    // during the DOM swap — after the article's content has already been
+    // torn down but before this effect's cleanup has run to remove the
+    // listener — can't read the next route's (much shorter) geometry and
+    // corrupt maxPercentRef with a false 100%. This is a hard cutover on
+    // user intent, not a guess based on how much the geometry changed.
+    let navigatingAway = false;
+
+    function markNavigatingAway() {
+      navigatingAway = true;
+    }
+
+    // Capture phase, so this runs before Next's own handler on the <Link>
+    // starts the route transition — guaranteeing navigatingAway flips
+    // before any DOM mutation from the navigation can happen. Modified
+    // clicks (middle-click, cmd/ctrl/shift-click) and target="_blank"
+    // anchors open in a new tab rather than navigating this one away, so
+    // they're excluded.
+    function onLinkClick(e: MouseEvent) {
+      if (e.defaultPrevented || e.button !== 0) return;
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const anchor = (e.target as HTMLElement | null)?.closest?.("a[href]");
+      if (anchor && anchor.getAttribute("target") !== "_blank") {
+        markNavigatingAway();
+      }
+    }
+
     function measure() {
+      if (navigatingAway) {
+        return { value: percentRef.current, maxScroll: 0 };
+      }
+
       const doc = document.documentElement;
       const height = doc.scrollHeight;
       const rawScrollY = window.scrollY;
@@ -112,6 +145,7 @@ export function ProgressTracker({
     });
 
     function onScroll() {
+      if (navigatingAway) return;
       measure();
       scheduleSave();
     }
@@ -125,11 +159,15 @@ export function ProgressTracker({
 
     window.addEventListener("scroll", onScroll, { passive: true });
     document.addEventListener("visibilitychange", onVisibilityChange);
+    document.addEventListener("click", onLinkClick, true);
+    window.addEventListener("popstate", markNavigatingAway);
 
     return () => {
       if (restoreRafId) cancelAnimationFrame(restoreRafId);
       window.removeEventListener("scroll", onScroll);
       document.removeEventListener("visibilitychange", onVisibilityChange);
+      document.removeEventListener("click", onLinkClick, true);
+      window.removeEventListener("popstate", markNavigatingAway);
       if (saveTimeout) clearTimeout(saveTimeout);
       persist();
     };
