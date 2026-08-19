@@ -149,14 +149,24 @@ export function Reader({
   // never fires on touch. Pointer events fire for touch, mouse, and pen.
   useEffect(() => {
     if (!selection) return;
+    let deferredCheck: ReturnType<typeof setTimeout> | null = null;
     function handleDocPointerUp(e: PointerEvent) {
       if (drawerRef.current?.contains(e.target as Node)) return;
-      const sel = window.getSelection();
-      if (sel && !sel.isCollapsed && sel.rangeCount > 0) return;
-      close();
+      // On touch, iOS hasn't necessarily collapsed the old selection by the
+      // moment pointerup fires for a plain dismiss tap — checking
+      // synchronously here sees the stale non-collapsed selection and never
+      // closes. Deferring a tick lets it settle first.
+      deferredCheck = setTimeout(() => {
+        const sel = window.getSelection();
+        if (sel && !sel.isCollapsed && sel.rangeCount > 0) return;
+        close();
+      }, 0);
     }
     document.addEventListener("pointerup", handleDocPointerUp);
-    return () => document.removeEventListener("pointerup", handleDocPointerUp);
+    return () => {
+      document.removeEventListener("pointerup", handleDocPointerUp);
+      if (deferredCheck) clearTimeout(deferredCheck);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selection]);
 
