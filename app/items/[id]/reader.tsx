@@ -102,19 +102,25 @@ function trimSelection(text: string, start: number, end: number) {
   return { text: text.trim(), start: start + leadTrim, end: end - trailTrim };
 }
 
-// Applied the instant a selection is released, so the highlight looks done
-// immediately rather than waiting on the create round trip + refresh to
-// render the real <mark>.
-const SAVING_HIGHLIGHT = "saving-highlight";
+type SavingRect = { top: number; left: number; width: number; height: number };
 
-function setCustomHighlight(name: string, range: Range) {
-  if (typeof CSS === "undefined" || !CSS.highlights) return;
-  CSS.highlights.set(name, new Highlight(range));
-}
-
-function clearCustomHighlight(name: string) {
-  if (typeof CSS === "undefined" || !CSS.highlights) return;
-  CSS.highlights.delete(name);
+// Captured once, in coordinates relative to the reader container, at the
+// moment a selection is released — a plain snapshot rather than a live
+// Range. The saving highlight has to survive until router.refresh() swaps
+// in the real <mark>, and that refresh restructures the paragraph's DOM
+// (a single text node splits into pre/mark/post nodes once it gets its
+// first highlight) — a live Range's endpoints get silently re-resolved
+// against whatever ends up at those node/offset pairs, which is what
+// painted the highlight over the wrong word. A static snapshot has nothing
+// left for that restructuring to corrupt.
+function captureSavingRects(container: HTMLElement, range: Range): SavingRect[] {
+  const containerRect = container.getBoundingClientRect();
+  return Array.from(range.getClientRects()).map((r) => ({
+    top: r.top - containerRect.top,
+    left: r.left - containerRect.left,
+    width: r.width,
+    height: r.height,
+  }));
 }
 
 const POPOVER_GAP = 8;
@@ -149,24 +155,24 @@ export function Reader({
   const containerRef = useRef<HTMLDivElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const activeRangeRef = useRef<Range | null>(null);
   const awaitingCreateRefreshRef = useRef(false);
   const [popover, setPopover] = useState<PopoverState | null>(null);
+  const [savingRects, setSavingRects] = useState<SavingRect[] | null>(null);
   const [noteTarget, setNoteTarget] = useState<NoteTarget | null>(null);
   const [noteDraft, setNoteDraft] = useState("");
   const [pending, startTransition] = useTransition();
   const router = useRouter();
 
-  // The saving-highlight applied on release is what makes a just-created
-  // highlight appear instantly. It has to survive past the server-action
-  // write and stay up until router.refresh() actually commits the real
-  // <mark>-rendered content — otherwise there's a visible gap (text briefly
-  // reverts to unhighlighted) while the refresh round trip is in flight,
-  // which is much more noticeable on a slow deploy than it is locally.
+  // The saving-highlight rects applied on release are what make a
+  // just-created highlight appear instantly. They have to survive past the
+  // server-action write and stay up until router.refresh() actually commits
+  // the real <mark>-rendered content — otherwise there's a visible gap (text
+  // briefly reverts to unhighlighted) while the refresh round trip is in
+  // flight, which is much more noticeable on a slow deploy than it is
+  // locally.
   useEffect(() => {
     if (!pending && awaitingCreateRefreshRef.current) {
-      clearCustomHighlight(SAVING_HIGHLIGHT);
-      activeRangeRef.current = null;
+      setSavingRects(null);
       awaitingCreateRefreshRef.current = false;
     }
   }, [pending]);
@@ -294,13 +300,11 @@ export function Reader({
     );
     if (!text) return;
 
-    // Saved immediately — no separate draft/confirm step. The custom
-    // highlight makes it look done right away; the real <mark> takes over
+    // Saved immediately — no separate draft/confirm step. The saving-rects
+    // overlay makes it look done right away; the real <mark> takes over
     // once the refresh below lands.
     const anchor = range.getBoundingClientRect();
-    clearCustomHighlight(SAVING_HIGHLIGHT);
-    activeRangeRef.current = range.cloneRange();
-    setCustomHighlight(SAVING_HIGHLIGHT, activeRangeRef.current);
+    setSavingRects(captureSavingRects(container, range));
     window.getSelection()?.removeAllRanges();
 
     setPopover({ kind: "new", highlightId: null, text, anchor });
@@ -326,8 +330,7 @@ export function Reader({
   function handleUndo() {
     if (popover?.kind !== "new" || !popover.highlightId) return;
     const highlightId = popover.highlightId;
-    clearCustomHighlight(SAVING_HIGHLIGHT);
-    activeRangeRef.current = null;
+    setSavingRects(null);
     awaitingCreateRefreshRef.current = false;
     setPopover(null);
     startTransition(async () => {
@@ -390,7 +393,16 @@ export function Reader({
   }
 
   return (
-    <div ref={containerRef} onPointerUp={handlePointerUp}>
+    <div ref={containerRef} onPointerUp={handlePointerUp} className="relative">
+      {savingRects?.map((r, i) => (
+        <div
+          key={i}
+          aria-hidden
+          className="absolute rounded-[2px] bg-highlight pointer-events-none"
+          style={{ top: r.top, left: r.left, width: r.width, height: r.height, zIndex: -1 }}
+        />
+      ))}
+
       {children}
 
       {popover && (
