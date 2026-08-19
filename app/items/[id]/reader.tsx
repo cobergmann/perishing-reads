@@ -186,7 +186,26 @@ export function Reader({
     if (e.pointerType === "mouse" && e.button !== 0) return;
     const container = containerRef.current;
     const sel = window.getSelection();
-    if (!container || !sel || sel.isCollapsed || sel.rangeCount === 0) return;
+
+    // A plain tap (no drag) leaves the selection collapsed. If it landed on
+    // an existing highlight, open it for editing. This uses pointerup
+    // rather than a click handler for the same reason as everything else
+    // here: tapping selectable text on iOS Safari doesn't reliably
+    // synthesize a click on the first tap (confirmed on-device — it took a
+    // second tap every time), while pointerup does.
+    if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
+      const mark = (e.target as HTMLElement).closest("mark[data-highlight-id]");
+      if (!mark) return;
+      const id = mark.getAttribute("data-highlight-id");
+      if (!id) return;
+      const info = highlightsById[id];
+      if (!info) return;
+      setNote(info.note ?? "");
+      setSelection({ mode: "edit", id, text: info.text });
+      return;
+    }
+
+    if (!container) return;
     const range = sel.getRangeAt(0);
     if (!container.contains(range.commonAncestorContainer)) return;
 
@@ -250,17 +269,6 @@ export function Reader({
       startOffset: trimmedStart,
       endOffset: trimmedEnd,
     });
-  }
-
-  function handleClick(e: React.MouseEvent) {
-    const mark = (e.target as HTMLElement).closest("mark[data-highlight-id]");
-    if (!mark) return;
-    const id = mark.getAttribute("data-highlight-id");
-    if (!id) return;
-    const info = highlightsById[id];
-    if (!info) return;
-    setNote(info.note ?? "");
-    setSelection({ mode: "edit", id, text: info.text });
   }
 
   function close() {
@@ -343,7 +351,7 @@ export function Reader({
   }
 
   return (
-    <div ref={containerRef} onPointerUp={handlePointerUp} onClick={handleClick}>
+    <div ref={containerRef} onPointerUp={handlePointerUp}>
       {children}
 
       {selection && (
