@@ -142,6 +142,33 @@ export function Reader({
     }
   }, [pending]);
 
+  // iOS Safari anchors `position: fixed` to the layout viewport, not the
+  // visual one, so it doesn't reliably track the on-screen keyboard: the
+  // drawer can render behind the keyboard, or get stuck wherever it last
+  // happened to reconcile after a scroll (confirmed on-device — this is the
+  // same class of viewport quirk progress-tracker.tsx works around for the
+  // scroll percentage). Pinning the drawer's `bottom` offset to
+  // window.visualViewport directly keeps it glued above the keyboard
+  // regardless of scroll position or address-bar collapse.
+  useEffect(() => {
+    if (!selection) return;
+    const vv = window.visualViewport;
+    if (!vv) return;
+
+    function updateInset() {
+      const inset = Math.max(0, window.innerHeight - vv!.height - vv!.offsetTop);
+      drawerRef.current?.style.setProperty("bottom", `${inset}px`);
+    }
+
+    updateInset();
+    vv.addEventListener("resize", updateInset);
+    vv.addEventListener("scroll", updateInset);
+    return () => {
+      vv.removeEventListener("resize", updateInset);
+      vv.removeEventListener("scroll", updateInset);
+    };
+  }, [selection]);
+
   // Tracks where the most recent touch/click began, independent of
   // whether its pointerup ever reaches JS (see below) — pointerdown is the
   // first event of any gesture, before iOS has decided whether to absorb
@@ -370,7 +397,10 @@ export function Reader({
               onFocus={commitPendingHighlight}
               placeholder="Add a note (optional)…"
               rows={2}
-              className="w-full border border-border-strong bg-transparent px-3 py-2 text-sm focus:outline-none focus:border-foreground"
+              // text-base (16px), not text-sm: iOS Safari auto-zooms the
+              // page on focus for any input under 16px and doesn't zoom
+              // back out on its own (confirmed on-device).
+              className="w-full border border-border-strong bg-transparent px-3 py-2 text-base focus:outline-none focus:border-foreground"
             />
             <div className="flex gap-3">
               {selection.mode === "new" ? (
