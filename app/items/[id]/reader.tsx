@@ -172,72 +172,79 @@ export function Reader({
 
   function handlePointerUp(e: React.PointerEvent) {
     if (e.pointerType === "mouse" && e.button !== 0) return;
-    const container = containerRef.current;
-    const sel = window.getSelection();
-    if (!container || !sel || sel.isCollapsed || sel.rangeCount === 0) return;
-    const range = sel.getRangeAt(0);
-    if (!container.contains(range.commonAncestorContainer)) return;
+    // Deferred a tick for the same reason as the outside-tap dismiss check:
+    // on touch, iOS hasn't necessarily settled window.getSelection() by the
+    // instant pointerup fires. Reading it synchronously here can see a
+    // stale, about-to-collapse selection left over from a previous tap and
+    // wrongly re-open the drawer with it.
+    setTimeout(() => {
+      const container = containerRef.current;
+      const sel = window.getSelection();
+      if (!container || !sel || sel.isCollapsed || sel.rangeCount === 0) return;
+      const range = sel.getRangeAt(0);
+      if (!container.contains(range.commonAncestorContainer)) return;
 
-    const startPara = getParagraphEl(range.startContainer);
-    if (!startPara) return;
+      const startPara = getParagraphEl(range.startContainer);
+      if (!startPara) return;
 
-    const directEndPara = getParagraphEl(range.endContainer);
-    const endPara = directEndPara ?? lastParagraphEl(container);
-    if (!endPara) return;
+      const directEndPara = getParagraphEl(range.endContainer);
+      const endPara = directEndPara ?? lastParagraphEl(container);
+      if (!endPara) return;
 
-    const paraStart = Number(startPara.dataset.paraStart);
-    const endParaStart = Number(endPara.dataset.paraStart);
+      const paraStart = Number(startPara.dataset.paraStart);
+      const endParaStart = Number(endPara.dataset.paraStart);
 
-    const startPoint = toTextPoint(range.startContainer, range.startOffset);
-    if (!startPoint) return;
-    const localStart = domPointToParagraphOffset(
-      startPara,
-      startPoint.node,
-      startPoint.offset,
-    );
+      const startPoint = toTextPoint(range.startContainer, range.startOffset);
+      if (!startPoint) return;
+      const localStart = domPointToParagraphOffset(
+        startPara,
+        startPoint.node,
+        startPoint.offset,
+      );
 
-    let localEnd: number;
-    if (directEndPara === endPara) {
-      const endPoint = toTextPoint(range.endContainer, range.endOffset);
-      localEnd = endPoint
-        ? domPointToParagraphOffset(endPara, endPoint.node, endPoint.offset)
-        : (endPara.textContent?.length ?? 0);
-    } else {
-      localEnd = endPara.textContent?.length ?? 0;
-    }
+      let localEnd: number;
+      if (directEndPara === endPara) {
+        const endPoint = toTextPoint(range.endContainer, range.endOffset);
+        localEnd = endPoint
+          ? domPointToParagraphOffset(endPara, endPoint.node, endPoint.offset)
+          : (endPara.textContent?.length ?? 0);
+      } else {
+        localEnd = endPara.textContent?.length ?? 0;
+      }
 
-    const start = paraStart + localStart;
-    const end = endParaStart + localEnd;
-    if (end <= start) return;
+      const start = paraStart + localStart;
+      const end = endParaStart + localEnd;
+      if (end <= start) return;
 
-    const rawText = collectRangeText(
-      container,
-      startPara,
-      endPara,
-      localStart,
-      localEnd,
-    );
-    const { text, start: trimmedStart, end: trimmedEnd } = trimSelection(
-      rawText,
-      start,
-      end,
-    );
-    if (!text) return;
+      const rawText = collectRangeText(
+        container,
+        startPara,
+        endPara,
+        localStart,
+        localEnd,
+      );
+      const { text, start: trimmedStart, end: trimmedEnd } = trimSelection(
+        rawText,
+        start,
+        end,
+      );
+      if (!text) return;
 
-    // The selection is left as the browser's native highlight for now — it
-    // only becomes a persistent (custom) highlight once the user commits by
-    // focusing the note field or saving, so an unsaved selection doesn't
-    // look indistinguishable from an already-saved highlight.
-    clearCustomHighlight(PENDING_HIGHLIGHT);
-    pendingRangeRef.current = range.cloneRange();
+      // The selection is left as the browser's native highlight for now — it
+      // only becomes a persistent (custom) highlight once the user commits by
+      // focusing the note field or saving, so an unsaved selection doesn't
+      // look indistinguishable from an already-saved highlight.
+      clearCustomHighlight(PENDING_HIGHLIGHT);
+      pendingRangeRef.current = range.cloneRange();
 
-    setNote("");
-    setSelection({
-      mode: "new",
-      text,
-      startOffset: trimmedStart,
-      endOffset: trimmedEnd,
-    });
+      setNote("");
+      setSelection({
+        mode: "new",
+        text,
+        startOffset: trimmedStart,
+        endOffset: trimmedEnd,
+      });
+    }, 0);
   }
 
   function handleClick(e: React.MouseEvent) {
