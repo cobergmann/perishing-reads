@@ -56,15 +56,6 @@ body {
   font-family: var(--font-serif), Georgia, serif;
 }
 
-/* Suppresses iOS's native selection callout (Copy / writing tools / Find
-   Selection) — it otherwise appears the instant a drag-select gesture ends,
-   on top of our own popover, and there's no way to out-z-index OS chrome.
-   Selection itself (handles, drag) is untouched — inherited onto marks and
-   text nodes below, same as -webkit-user-select would be. */
-[data-para-start] {
-  -webkit-touch-callout: none;
-}
-
 mark.highlight {
   background: var(--highlight-bg);
   color: inherit;
