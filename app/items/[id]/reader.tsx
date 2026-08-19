@@ -120,6 +120,8 @@ export function Reader({
   const drawerRef = useRef<HTMLDivElement>(null);
   const pendingRangeRef = useRef<Range | null>(null);
   const awaitingCreateRefreshRef = useRef(false);
+  const noteRef = useRef<HTMLTextAreaElement>(null);
+  const lastPointerDownTargetRef = useRef<Node | null>(null);
   const [selection, setSelection] = useState<SelectionState | null>(null);
   const [note, setNote] = useState("");
   const [pending, startTransition] = useTransition();
@@ -140,26 +142,70 @@ export function Reader({
     }
   }, [pending]);
 
-  // Clicking anywhere outside the drawer terminates the pending
-  // highlight/note action. A drag that produces a new text selection is
-  // left alone so it can replace the current one via handleMouseUp instead.
+  // Tracks where the most recent touch/click began, independent of
+  // whether its pointerup ever reaches JS (see below) — pointerdown is the
+  // first event of any gesture, before iOS has decided whether to absorb
+  // the rest of it, so it is the one reliable source for "was this
+  // interaction inside the drawer".
+  useEffect(() => {
+    function handlePointerDown(e: PointerEvent) {
+      lastPointerDownTargetRef.current = e.target as Node;
+    }
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => document.removeEventListener("pointerdown", handlePointerDown);
+  }, []);
+
+  // Tapping outside the drawer to dismiss the pending highlight/note action
+  // never dispatches a pointerup on real iOS: confirmed on-device that the
+  // first tap after a selection is fully absorbed by iOS dismissing its own
+  // selection UI (handles, callout), identically to how it absorbs events
+  // during the original drag-select gesture — no DOM pointerup event exists
+  // to listen for. selectionchange is the one signal that still fires,
+  // since it reports the browser's own state change rather than replaying
+  // an input event. Two things must NOT be treated as a dismiss even though
+  // they also collapse the selection: committing the pending highlight by
+  // focusing the note field, and tapping a button inside the drawer itself
+  // (whose own onClick already manages `selection` — closing here first
+  // would null it out before that onClick runs, e.g. silently breaking
+  // Save).
   useEffect(() => {
     if (!selection) return;
-    function handleDocMouseUp(e: MouseEvent) {
-      if (drawerRef.current?.contains(e.target as Node)) return;
+    function handleSelectionChange() {
       const sel = window.getSelection();
       if (sel && !sel.isCollapsed && sel.rangeCount > 0) return;
+      if (document.activeElement === noteRef.current) return;
+      if (drawerRef.current?.contains(lastPointerDownTargetRef.current)) return;
       close();
     }
-    document.addEventListener("mouseup", handleDocMouseUp);
-    return () => document.removeEventListener("mouseup", handleDocMouseUp);
+    document.addEventListener("selectionchange", handleSelectionChange);
+    return () => document.removeEventListener("selectionchange", handleSelectionChange);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selection]);
 
-  function handleMouseUp() {
+  function handlePointerUp(e: React.PointerEvent) {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
     const container = containerRef.current;
     const sel = window.getSelection();
-    if (!container || !sel || sel.isCollapsed || sel.rangeCount === 0) return;
+
+    // A plain tap (no drag) leaves the selection collapsed. If it landed on
+    // an existing highlight, open it for editing. This uses pointerup
+    // rather than a click handler for the same reason as everything else
+    // here: tapping selectable text on iOS Safari doesn't reliably
+    // synthesize a click on the first tap (confirmed on-device — it took a
+    // second tap every time), while pointerup does.
+    if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
+      const mark = (e.target as HTMLElement).closest("mark[data-highlight-id]");
+      if (!mark) return;
+      const id = mark.getAttribute("data-highlight-id");
+      if (!id) return;
+      const info = highlightsById[id];
+      if (!info) return;
+      setNote(info.note ?? "");
+      setSelection({ mode: "edit", id, text: info.text });
+      return;
+    }
+
+    if (!container) return;
     const range = sel.getRangeAt(0);
     if (!container.contains(range.commonAncestorContainer)) return;
 
@@ -223,17 +269,6 @@ export function Reader({
       startOffset: trimmedStart,
       endOffset: trimmedEnd,
     });
-  }
-
-  function handleClick(e: React.MouseEvent) {
-    const mark = (e.target as HTMLElement).closest("mark[data-highlight-id]");
-    if (!mark) return;
-    const id = mark.getAttribute("data-highlight-id");
-    if (!id) return;
-    const info = highlightsById[id];
-    if (!info) return;
-    setNote(info.note ?? "");
-    setSelection({ mode: "edit", id, text: info.text });
   }
 
   function close() {
@@ -316,7 +351,7 @@ export function Reader({
   }
 
   return (
-    <div ref={containerRef} onMouseUp={handleMouseUp} onClick={handleClick}>
+    <div ref={containerRef} onPointerUp={handlePointerUp}>
       {children}
 
       {selection && (
@@ -329,6 +364,7 @@ export function Reader({
               &ldquo;{selection.text}&rdquo;
             </p>
             <textarea
+              ref={noteRef}
               value={note}
               onChange={(e) => setNote(e.target.value)}
               onFocus={commitPendingHighlight}
