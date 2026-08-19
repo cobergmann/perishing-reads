@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter, Source_Serif_4 } from "next/font/google";
 import { Nav } from "./components/nav";
 import { createClient } from "@/lib/supabase/server";
@@ -18,6 +18,20 @@ const sourceSerif = Source_Serif_4({
 export const metadata: Metadata = {
   title: "Perishing Reads",
   description: "A quiet, central place for everything you've read and highlighted.",
+};
+
+// resizes-content makes iOS Safari shrink the layout viewport itself when
+// the on-screen keyboard opens (Safari 16.4+), instead of only the visual
+// viewport — so the note drawer's plain `fixed; bottom-0` sits correctly
+// above the keyboard without any JS repositioning. That JS approach was
+// tried and reverted: forcing a focused element's position on every
+// visualViewport resize/scroll desynced iOS's native caret/predictive-text
+// overlay from the textarea's actual screen position (confirmed on-device —
+// typed text landed in the wrong place, cursor rendered detached from the
+// input). Letting the browser own the resize avoids fighting its own
+// caret tracking.
+export const viewport: Viewport = {
+  interactiveWidget: "resizes-content",
 };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {

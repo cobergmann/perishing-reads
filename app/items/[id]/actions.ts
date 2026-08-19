@@ -25,7 +25,7 @@ export async function createHighlight(data: {
     throw new Error("Invalid selection.");
   }
 
-  await prisma.highlight.create({
+  const created = await prisma.highlight.create({
     data: {
       itemId: data.itemId,
       text: data.text,
@@ -33,11 +33,14 @@ export async function createHighlight(data: {
       endOffset: data.endOffset,
       note: data.note,
     },
+    select: { id: true },
   });
 
   revalidatePath(`/items/${data.itemId}`);
   revalidatePath("/highlights");
   revalidatePath("/");
+
+  return { id: created.id };
 }
 
 export async function updateHighlightNote(data: {
