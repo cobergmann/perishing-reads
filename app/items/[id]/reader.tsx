@@ -1,14 +1,27 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useTransition,
+  type ReactNode,
+} from "react";
 import { useRouter } from "next/navigation";
 import { createHighlight, updateHighlightNote, deleteHighlight } from "./actions";
 
 type HighlightInfo = { text: string; note: string | null };
 
-type SelectionState =
-  | { mode: "new"; text: string; startOffset: number; endOffset: number }
-  | { mode: "edit"; id: string; text: string };
+// A highlight is saved the instant a selection is released (see
+// handlePointerUp), so there's no "unsaved draft" state to track here — just
+// which small toolbar is showing and, for a fresh highlight, whether its id
+// has come back from the server yet (Undo/Note need it).
+type PopoverState =
+  | { kind: "new"; highlightId: string | null; text: string; anchor: DOMRect }
+  | { kind: "existing"; highlightId: string; text: string; anchor: DOMRect };
+
+type NoteTarget = { highlightId: string; text: string };
 
 function toTextPoint(
   node: Node,
@@ -89,12 +102,9 @@ function trimSelection(text: string, start: number, end: number) {
   return { text: text.trim(), start: start + leadTrim, end: end - trailTrim };
 }
 
-// "pending" (drafting, not yet saved — --highlight-bg-active) and "saving"
-// (Save clicked, awaiting server confirmation — --highlight-bg, matching a
-// finished mark.highlight exactly) are two different CSS custom highlights
-// so the color used during the network wait never has to shift once the
-// real <mark> lands.
-const PENDING_HIGHLIGHT = "pending-highlight";
+// Applied the instant a selection is released, so the highlight looks done
+// immediately rather than waiting on the create round trip + refresh to
+// render the real <mark>.
 const SAVING_HIGHLIGHT = "saving-highlight";
 
 function setCustomHighlight(name: string, range: Range) {
@@ -107,6 +117,26 @@ function clearCustomHighlight(name: string) {
   CSS.highlights.delete(name);
 }
 
+const POPOVER_GAP = 8;
+
+// Centers the popover under (or, if there isn't room below, above) the
+// anchor rect, clamped so it never runs off the viewport edges. Runs after
+// the popover has rendered once, since its width depends on its content
+// ("Undo · Note" vs "Note · Delete").
+function positionPopover(el: HTMLElement, anchor: DOMRect) {
+  const rect = el.getBoundingClientRect();
+  const left = Math.min(
+    Math.max(anchor.left + anchor.width / 2 - rect.width / 2, POPOVER_GAP),
+    window.innerWidth - rect.width - POPOVER_GAP,
+  );
+  const top =
+    anchor.top - rect.height - POPOVER_GAP > POPOVER_GAP
+      ? anchor.top - rect.height - POPOVER_GAP
+      : anchor.bottom + POPOVER_GAP;
+  el.style.left = `${left}px`;
+  el.style.top = `${top}px`;
+}
+
 export function Reader({
   itemId,
   highlightsById,
@@ -117,70 +147,75 @@ export function Reader({
   children: ReactNode;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const drawerRef = useRef<HTMLDivElement>(null);
-  const pendingRangeRef = useRef<Range | null>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const activeRangeRef = useRef<Range | null>(null);
   const awaitingCreateRefreshRef = useRef(false);
-  const noteRef = useRef<HTMLTextAreaElement>(null);
-  const lastPointerDownTargetRef = useRef<Node | null>(null);
-  const [selection, setSelection] = useState<SelectionState | null>(null);
-  const [note, setNote] = useState("");
+  const [popover, setPopover] = useState<PopoverState | null>(null);
+  const [noteTarget, setNoteTarget] = useState<NoteTarget | null>(null);
+  const [noteDraft, setNoteDraft] = useState("");
   const [pending, startTransition] = useTransition();
   const router = useRouter();
 
-  // The saving-highlight applied in handleSaveNew is what makes a
-  // just-saved highlight appear instantly. It has to survive past the
-  // server-action write and stay up until router.refresh() actually
-  // commits the real <mark>-rendered content — otherwise there's a visible
-  // gap (text briefly reverts to unhighlighted) while the refresh round
-  // trip is in flight, which is much more noticeable on a slow deploy than
-  // it is locally.
+  // The saving-highlight applied on release is what makes a just-created
+  // highlight appear instantly. It has to survive past the server-action
+  // write and stay up until router.refresh() actually commits the real
+  // <mark>-rendered content — otherwise there's a visible gap (text briefly
+  // reverts to unhighlighted) while the refresh round trip is in flight,
+  // which is much more noticeable on a slow deploy than it is locally.
   useEffect(() => {
     if (!pending && awaitingCreateRefreshRef.current) {
       clearCustomHighlight(SAVING_HIGHLIGHT);
-      pendingRangeRef.current = null;
+      activeRangeRef.current = null;
       awaitingCreateRefreshRef.current = false;
     }
   }, [pending]);
 
-  // Tracks where the most recent touch/click began, independent of
-  // whether its pointerup ever reaches JS (see below) — pointerdown is the
-  // first event of any gesture, before iOS has decided whether to absorb
-  // the rest of it, so it is the one reliable source for "was this
-  // interaction inside the drawer".
+  // A new highlight is saved (and its native selection cleared) the instant
+  // the selection is released — there's no lingering browser selection for
+  // iOS to be mid-way through dismissing, so a plain "was the pointerdown
+  // outside the popover" check is reliable here, unlike the drawer this
+  // replaced (see git history if curious).
   useEffect(() => {
-    function handlePointerDown(e: PointerEvent) {
-      lastPointerDownTargetRef.current = e.target as Node;
+    if (!popover) return;
+    function handlePointerDownOutside(e: PointerEvent) {
+      if (popoverRef.current?.contains(e.target as Node)) return;
+      setPopover(null);
     }
-    document.addEventListener("pointerdown", handlePointerDown);
-    return () => document.removeEventListener("pointerdown", handlePointerDown);
-  }, []);
+    document.addEventListener("pointerdown", handlePointerDownOutside);
+    return () => document.removeEventListener("pointerdown", handlePointerDownOutside);
+  }, [popover]);
 
-  // Tapping outside the drawer to dismiss the pending highlight/note action
-  // never dispatches a pointerup on real iOS: confirmed on-device that the
-  // first tap after a selection is fully absorbed by iOS dismissing its own
-  // selection UI (handles, callout), identically to how it absorbs events
-  // during the original drag-select gesture — no DOM pointerup event exists
-  // to listen for. selectionchange is the one signal that still fires,
-  // since it reports the browser's own state change rather than replaying
-  // an input event. Two things must NOT be treated as a dismiss even though
-  // they also collapse the selection: committing the pending highlight by
-  // focusing the note field, and tapping a button inside the drawer itself
-  // (whose own onClick already manages `selection` — closing here first
-  // would null it out before that onClick runs, e.g. silently breaking
-  // Save).
+  // The popover is anchored to a screen position captured once, not to the
+  // text itself — scrolling leaves it floating over content it no longer
+  // points at. A few px of tolerance absorbs iOS's momentum/rubber-band
+  // jitter without swallowing an intentional scroll.
   useEffect(() => {
-    if (!selection) return;
-    function handleSelectionChange() {
-      const sel = window.getSelection();
-      if (sel && !sel.isCollapsed && sel.rangeCount > 0) return;
-      if (document.activeElement === noteRef.current) return;
-      if (drawerRef.current?.contains(lastPointerDownTargetRef.current)) return;
-      close();
+    if (!popover) return;
+    const startScrollY = window.scrollY;
+    function handleScroll() {
+      if (Math.abs(window.scrollY - startScrollY) > 4) {
+        setPopover(null);
+      }
     }
-    document.addEventListener("selectionchange", handleSelectionChange);
-    return () => document.removeEventListener("selectionchange", handleSelectionChange);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selection]);
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, [popover]);
+
+  useLayoutEffect(() => {
+    if (!popover || !popoverRef.current) return;
+    positionPopover(popoverRef.current, popover.anchor);
+  }, [popover]);
+
+  // <dialog> is driven imperatively (showModal/close) rather than via the
+  // `open` attribute, per the element's own contract.
+  useEffect(() => {
+    if (noteTarget) {
+      dialogRef.current?.showModal();
+    } else {
+      dialogRef.current?.close();
+    }
+  }, [noteTarget]);
 
   function handlePointerUp(e: React.PointerEvent) {
     if (e.pointerType === "mouse" && e.button !== 0) return;
@@ -188,11 +223,11 @@ export function Reader({
     const sel = window.getSelection();
 
     // A plain tap (no drag) leaves the selection collapsed. If it landed on
-    // an existing highlight, open it for editing. This uses pointerup
-    // rather than a click handler for the same reason as everything else
-    // here: tapping selectable text on iOS Safari doesn't reliably
-    // synthesize a click on the first tap (confirmed on-device — it took a
-    // second tap every time), while pointerup does.
+    // an existing highlight, show its popover. This uses pointerup rather
+    // than a click handler for the same reason as everything else here:
+    // tapping selectable text on iOS Safari doesn't reliably synthesize a
+    // click on the first tap (confirmed on-device — it took a second tap
+    // every time), while pointerup does.
     if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
       const mark = (e.target as HTMLElement).closest("mark[data-highlight-id]");
       if (!mark) return;
@@ -200,8 +235,12 @@ export function Reader({
       if (!id) return;
       const info = highlightsById[id];
       if (!info) return;
-      setNote(info.note ?? "");
-      setSelection({ mode: "edit", id, text: info.text });
+      setPopover({
+        kind: "existing",
+        highlightId: id,
+        text: info.text,
+        anchor: mark.getBoundingClientRect(),
+      });
       return;
     }
 
@@ -255,74 +294,54 @@ export function Reader({
     );
     if (!text) return;
 
-    // The selection is left as the browser's native highlight for now — it
-    // only becomes a persistent (custom) highlight once the user commits by
-    // focusing the note field or saving, so an unsaved selection doesn't
-    // look indistinguishable from an already-saved highlight.
-    clearCustomHighlight(PENDING_HIGHLIGHT);
-    pendingRangeRef.current = range.cloneRange();
-
-    setNote("");
-    setSelection({
-      mode: "new",
-      text,
-      startOffset: trimmedStart,
-      endOffset: trimmedEnd,
-    });
-  }
-
-  function close() {
-    setSelection(null);
+    // Saved immediately — no separate draft/confirm step. The custom
+    // highlight makes it look done right away; the real <mark> takes over
+    // once the refresh below lands.
+    const anchor = range.getBoundingClientRect();
+    clearCustomHighlight(SAVING_HIGHLIGHT);
+    activeRangeRef.current = range.cloneRange();
+    setCustomHighlight(SAVING_HIGHLIGHT, activeRangeRef.current);
     window.getSelection()?.removeAllRanges();
-    clearCustomHighlight(PENDING_HIGHLIGHT);
-    pendingRangeRef.current = null;
-  }
 
-  function commitPendingHighlight() {
-    if (!pendingRangeRef.current) return;
-    setCustomHighlight(PENDING_HIGHLIGHT, pendingRangeRef.current);
-    window.getSelection()?.removeAllRanges();
-  }
-
-  function handleSaveNew() {
-    if (selection?.mode !== "new" || !pendingRangeRef.current) return;
-    // Switch straight to the saving-highlight (same color as a finished
-    // mark.highlight) rather than the pending-highlight's drafting shade —
-    // once Save is clicked the highlight should already look "done".
-    clearCustomHighlight(PENDING_HIGHLIGHT);
-    setCustomHighlight(SAVING_HIGHLIGHT, pendingRangeRef.current);
-    window.getSelection()?.removeAllRanges();
+    setPopover({ kind: "new", highlightId: null, text, anchor });
     awaitingCreateRefreshRef.current = true;
-    // Hide the drawer right away but leave the saving highlight and its
-    // range alone — they're cleared once the refresh above actually lands.
-    setSelection(null);
     startTransition(async () => {
       try {
-        await createHighlight({
+        const created = await createHighlight({
           itemId,
-          text: selection.text,
-          startOffset: selection.startOffset,
-          endOffset: selection.endOffset,
-          note: note.trim() || null,
+          text,
+          startOffset: trimmedStart,
+          endOffset: trimmedEnd,
+          note: null,
         });
+        setPopover((p) =>
+          p && p.kind === "new" && p.text === text ? { ...p, highlightId: created.id } : p,
+        );
       } finally {
         router.refresh();
       }
     });
   }
 
-  function handleSaveNote() {
-    if (selection?.mode !== "edit") return;
+  function handleUndo() {
+    if (popover?.kind !== "new" || !popover.highlightId) return;
+    const highlightId = popover.highlightId;
+    clearCustomHighlight(SAVING_HIGHLIGHT);
+    activeRangeRef.current = null;
+    awaitingCreateRefreshRef.current = false;
+    setPopover(null);
     startTransition(async () => {
-      await updateHighlightNote({ highlightId: selection.id, note: note.trim() || null });
-      close();
-      router.refresh();
+      try {
+        await deleteHighlight({ highlightId });
+      } finally {
+        router.refresh();
+      }
     });
   }
 
-  function handleDelete() {
-    if (selection?.mode !== "edit") return;
-    const highlightId = selection.id;
+  function handleDeleteExisting() {
+    if (popover?.kind !== "existing") return;
+    const highlightId = popover.highlightId;
 
     // Make the <mark> look unhighlighted immediately instead of waiting for
     // the server round trip + refresh to confirm the deletion — the refresh
@@ -340,7 +359,7 @@ export function Reader({
       mark.removeAttribute("data-highlight-id");
     });
 
-    close();
+    setPopover(null);
     startTransition(async () => {
       try {
         await deleteHighlight({ highlightId });
@@ -350,68 +369,119 @@ export function Reader({
     });
   }
 
+  function openNoteDialog() {
+    if (!popover || (popover.kind === "new" && !popover.highlightId)) return;
+    const highlightId = popover.kind === "new" ? popover.highlightId! : popover.highlightId;
+    const currentNote =
+      popover.kind === "existing" ? (highlightsById[popover.highlightId]?.note ?? "") : "";
+    setNoteDraft(currentNote);
+    setNoteTarget({ highlightId, text: popover.text });
+    setPopover(null);
+  }
+
+  function handleSaveNoteDialog() {
+    if (!noteTarget) return;
+    const highlightId = noteTarget.highlightId;
+    startTransition(async () => {
+      await updateHighlightNote({ highlightId, note: noteDraft.trim() || null });
+      setNoteTarget(null);
+      router.refresh();
+    });
+  }
+
   return (
     <div ref={containerRef} onPointerUp={handlePointerUp}>
       {children}
 
-      {selection && (
+      {popover && (
         <div
-          ref={drawerRef}
-          className="fixed inset-x-0 bottom-0 z-50 border-t border-border-strong bg-background px-6 py-4 shadow-[0_-4px_16px_rgba(0,0,0,0.15)]"
+          ref={popoverRef}
+          className="fixed z-50 flex overflow-hidden rounded-md border border-border-strong bg-background shadow-lg"
         >
-          <div className="mx-auto max-w-3xl space-y-3">
+          {popover.kind === "new" ? (
+            <>
+              <button
+                onClick={handleUndo}
+                disabled={!popover.highlightId || pending}
+                className="px-4 py-2 text-sm disabled:opacity-50"
+              >
+                Undo
+              </button>
+              <div className="w-px bg-border-strong" />
+              <button
+                onClick={openNoteDialog}
+                disabled={!popover.highlightId}
+                className="px-4 py-2 text-sm disabled:opacity-50"
+              >
+                Note
+              </button>
+            </>
+          ) : (
+            <>
+              <button onClick={openNoteDialog} className="px-4 py-2 text-sm">
+                Note
+              </button>
+              <div className="w-px bg-border-strong" />
+              <button
+                onClick={handleDeleteExisting}
+                disabled={pending}
+                className="px-4 py-2 text-sm text-red-700 disabled:opacity-50"
+              >
+                Delete
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Centered rather than edge-pinned: iOS's own focus-scroll-into-view
+          keeps a centered dialog's focused field visible above the keyboard
+          without fighting it, unlike an edge-fixed element (see git history —
+          a bottom-pinned drawer here previously fought iOS's own caret
+          tracking badly enough to desync typed input from the visible
+          field). */}
+      <dialog
+        ref={dialogRef}
+        onClose={() => setNoteTarget(null)}
+        onClick={(e) => {
+          if (e.target === dialogRef.current) dialogRef.current?.close();
+        }}
+        className="m-auto w-[min(90vw,28rem)] rounded-lg border border-border-strong bg-background p-6 shadow-xl backdrop:bg-black/40"
+      >
+        {noteTarget && (
+          <div className="space-y-3">
             <p className="font-reading text-sm italic text-muted line-clamp-2">
-              &ldquo;{selection.text}&rdquo;
+              &ldquo;{noteTarget.text}&rdquo;
             </p>
             <textarea
-              ref={noteRef}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              onFocus={commitPendingHighlight}
-              placeholder="Add a note (optional)…"
-              rows={2}
+              value={noteDraft}
+              onChange={(e) => setNoteDraft(e.target.value)}
+              placeholder="Add a note…"
+              rows={4}
+              autoFocus
               // text-base (16px), not text-sm: iOS Safari auto-zooms the
               // page on focus for any input under 16px and doesn't zoom
               // back out on its own (confirmed on-device).
               className="w-full border border-border-strong bg-transparent px-3 py-2 text-base focus:outline-none focus:border-foreground"
             />
             <div className="flex gap-3">
-              {selection.mode === "new" ? (
-                <button
-                  onClick={handleSaveNew}
-                  disabled={pending}
-                  className="border border-foreground bg-foreground px-4 py-1.5 text-sm text-background disabled:opacity-50"
-                >
-                  {pending ? "Saving…" : "Save highlight"}
-                </button>
-              ) : (
-                <>
-                  <button
-                    onClick={handleSaveNote}
-                    disabled={pending}
-                    className="border border-foreground bg-foreground px-4 py-1.5 text-sm text-background disabled:opacity-50"
-                  >
-                    Save note
-                  </button>
-                  <button
-                    onClick={handleDelete}
-                    disabled={pending}
-                    className="border border-border-strong px-4 py-1.5 text-sm text-red-700"
-                  >
-                    Delete highlight
-                  </button>
-                </>
-              )}
               <button
-                onClick={close}
+                onClick={handleSaveNoteDialog}
+                disabled={pending}
+                className="border border-foreground bg-foreground px-4 py-1.5 text-sm text-background disabled:opacity-50"
+              >
+                {pending ? "Saving…" : "Save note"}
+              </button>
+              <button
+                onClick={() => dialogRef.current?.close()}
                 className="border border-border-strong px-4 py-1.5 text-sm"
               >
                 Cancel
               </button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </dialog>
     </div>
   );
 }
