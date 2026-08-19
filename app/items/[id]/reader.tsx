@@ -390,6 +390,10 @@ export function Reader({
   }
 
   return (
+    // touch-callout suppression lives in globals.css: Tailwind's arbitrary-
+    // property bracket syntax silently drops -webkit-touch-callout (the
+    // leading hyphen confuses its parser, producing an empty rule), so a
+    // plain CSS rule is the only way to actually apply it.
     <div ref={containerRef} onPointerUp={handlePointerUp}>
       {children}
 
