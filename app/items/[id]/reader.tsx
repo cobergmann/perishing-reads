@@ -120,7 +120,8 @@ export function Reader({
   const drawerRef = useRef<HTMLDivElement>(null);
   const pendingRangeRef = useRef<Range | null>(null);
   const awaitingCreateRefreshRef = useRef(false);
-  const debugRef = useRef<string>("(create handler didn't run)");
+  const noteRef = useRef<HTMLTextAreaElement>(null);
+  const lastPointerDownTargetRef = useRef<Node | null>(null);
   const [selection, setSelection] = useState<SelectionState | null>(null);
   const [note, setNote] = useState("");
   const [pending, startTransition] = useTransition();
@@ -141,30 +142,43 @@ export function Reader({
     }
   }, [pending]);
 
-  // Clicking anywhere outside the drawer terminates the pending
-  // highlight/note action. A drag that produces a new text selection is
-  // left alone so it can replace the current one via handlePointerUp instead.
-  // Pointer events (not mouse events) are required here: iOS Safari's
-  // long-press-and-drag text selection is a native OS gesture that never
-  // synthesizes mousedown/mouseup, so a mouseup-based listener silently
-  // never fires on touch. Pointer events fire for touch, mouse, and pen.
+  // Tracks where the most recent touch/click began, independent of
+  // whether its pointerup ever reaches JS (see below) — pointerdown is the
+  // first event of any gesture, before iOS has decided whether to absorb
+  // the rest of it, so it is the one reliable source for "was this
+  // interaction inside the drawer".
+  useEffect(() => {
+    function handlePointerDown(e: PointerEvent) {
+      lastPointerDownTargetRef.current = e.target as Node;
+    }
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => document.removeEventListener("pointerdown", handlePointerDown);
+  }, []);
+
+  // Tapping outside the drawer to dismiss the pending highlight/note action
+  // never dispatches a pointerup on real iOS: confirmed on-device that the
+  // first tap after a selection is fully absorbed by iOS dismissing its own
+  // selection UI (handles, callout), identically to how it absorbs events
+  // during the original drag-select gesture — no DOM pointerup event exists
+  // to listen for. selectionchange is the one signal that still fires,
+  // since it reports the browser's own state change rather than replaying
+  // an input event. Two things must NOT be treated as a dismiss even though
+  // they also collapse the selection: committing the pending highlight by
+  // focusing the note field, and tapping a button inside the drawer itself
+  // (whose own onClick already manages `selection` — closing here first
+  // would null it out before that onClick runs, e.g. silently breaking
+  // Save).
   useEffect(() => {
     if (!selection) return;
-    debugRef.current = "(create handler didn't run)";
-    function handleDocPointerUp(e: PointerEvent) {
-      if (drawerRef.current?.contains(e.target as Node)) return;
+    function handleSelectionChange() {
       const sel = window.getSelection();
-      // TEMPORARY: single alert combining both handlers' readings for this
-      // tap, so we can see exactly what each one observed without any
-      // artificial delay between the two reads.
-      alert(
-        `CREATE: ${debugRef.current}\nDISMISS: isCollapsed=${sel?.isCollapsed} rangeCount=${sel?.rangeCount}`,
-      );
       if (sel && !sel.isCollapsed && sel.rangeCount > 0) return;
+      if (document.activeElement === noteRef.current) return;
+      if (drawerRef.current?.contains(lastPointerDownTargetRef.current)) return;
       close();
     }
-    document.addEventListener("pointerup", handleDocPointerUp);
-    return () => document.removeEventListener("pointerup", handleDocPointerUp);
+    document.addEventListener("selectionchange", handleSelectionChange);
+    return () => document.removeEventListener("selectionchange", handleSelectionChange);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selection]);
 
@@ -172,7 +186,6 @@ export function Reader({
     if (e.pointerType === "mouse" && e.button !== 0) return;
     const container = containerRef.current;
     const sel = window.getSelection();
-    debugRef.current = `isCollapsed=${sel?.isCollapsed} rangeCount=${sel?.rangeCount} target=${(e.target as HTMLElement)?.tagName}.${(e.target as HTMLElement)?.className}`;
     if (!container || !sel || sel.isCollapsed || sel.rangeCount === 0) return;
     const range = sel.getRangeAt(0);
     if (!container.contains(range.commonAncestorContainer)) return;
@@ -343,6 +356,7 @@ export function Reader({
               &ldquo;{selection.text}&rdquo;
             </p>
             <textarea
+              ref={noteRef}
               value={note}
               onChange={(e) => setNote(e.target.value)}
               onFocus={commitPendingHighlight}
