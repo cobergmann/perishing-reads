@@ -37,9 +37,38 @@ API). To deploy:
    usable free tiers.
 2. Set `DATABASE_URL` in your hosting provider's environment variables to
    that instance's connection string.
-3. Run `npx prisma migrate deploy` against it once (applies the schema).
+3. If that connection string goes through a **transaction pooler** (Supabase
+   port 6543, or a `-pooler` host on Neon), also set `MIGRATE_DATABASE_URL`
+   to the same database in **session** mode (Supabase port 5432). See below.
 4. Deploy the Next.js app to a host of your choice (e.g.
    [Vercel](https://vercel.com)).
+
+### Migrations run during the build
+
+`npm run build` applies pending migrations before building. A schema change
+therefore reaches the database as part of shipping the code that needs it,
+rather than being a separate step someone has to remember — forgetting it
+takes the site down, because the deployed code queries columns that don't
+exist yet. Deploys that don't change the schema cost a no-op, since
+`migrate deploy` only applies what's pending.
+
+Migrations need a connection that can hold an advisory lock for their whole
+duration, and a transaction pooler can't provide one: the lock is taken on
+one backend while the next statement arrives on another, so Prisma waits
+forever rather than failing. That's what `MIGRATE_DATABASE_URL` is for — the
+Prisma CLI uses it when set and falls back to `DATABASE_URL` otherwise,
+while the running app always uses `DATABASE_URL` and keeps its pooling. The
+build refuses to start a migration over a known transaction pooler rather
+than hanging on it.
+
+### Previews and production
+
+Where a host builds previews as well as production, the build migrates
+whichever database that environment points at. Give previews their own
+`DATABASE_URL` (and `MIGRATE_DATABASE_URL`) so a branch can't migrate the
+production database before it's merged. Sharing one database between the two
+means an unmerged branch's schema change lands in production the moment its
+preview builds — survivable for additive changes, not for destructive ones.
 
 There's no authentication in v1 — this is built for a single user. If you
 deploy it somewhere reachable on the open internet, put it behind something
