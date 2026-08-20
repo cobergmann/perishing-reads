@@ -101,6 +101,23 @@ mark.highlight[data-active="true"] {
   z-index: 0;
 }
 
+/* Sits between the canvas and the text layer, so highlights cover the
+ * painted glyphs but never intercept a selection — DOM order does the
+ * stacking. Multiply keeps the text underneath readable instead of washing
+ * it out with an opaque block. */
+.pdf-highlight-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.pdf-highlight {
+  position: absolute;
+  background: var(--highlight-bg);
+  mix-blend-mode: multiply;
+  border-radius: 2px;
+}
+
 .textLayer :is(span, br) {
   color: transparent;
   position: absolute;

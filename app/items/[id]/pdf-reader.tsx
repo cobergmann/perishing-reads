@@ -1,8 +1,23 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist/types/src/display/api";
-import { joinLines, loadPdfJs, openPdfFromUrl } from "@/lib/pdf-client";
+import {
+  extractPdfPageTexts,
+  loadPdfJs,
+  openPdfFromUrl,
+} from "@/lib/pdf-client";
+import { assemblePage, joinPages, type TextPiece } from "@/lib/pdf-text";
+import {
+  buildPageTextMap,
+  offsetAtPoint,
+  rectsForOffsets,
+  type PageTextMap,
+} from "./pdf-selection";
+import {
+  useHighlightPopover,
+  type HighlightInfo,
+} from "./use-highlight-popover";
 
 // Pages are rasterised at this multiple of CSS pixels so text stays sharp on
 // HiDPI screens. Capped at 2 because the canvas backing store grows with the
@@ -18,11 +33,15 @@ function outputScale() {
 const RENDER_MARGIN = "1200px";
 const KEEP_RENDERED_PX = 4000;
 
+export type PdfHighlight = { id: string; startOffset: number; endOffset: number };
+
 type PageSlot = {
   el: HTMLDivElement;
   cssScale: number;
   rendered: boolean;
   rendering: boolean;
+  textMap: PageTextMap | null;
+  highlightLayer: HTMLDivElement | null;
 };
 
 // pdf.js ends each typeset line with a <br> so that a plain browser copy
@@ -33,8 +52,8 @@ type PageSlot = {
 // left edge, where it adds a line-tall box to any selection crossing it.
 // That painted a stack of stray marks down the left margin.
 //
-// The line break is recorded on the preceding span instead, which is all the
-// copy handler below needs, and the <br> itself is removed.
+// The line break is recorded on the preceding span instead, which is what
+// the text assembly reads, and the <br> itself is removed.
 function markLineEnds(textLayerEl: HTMLElement) {
   for (const br of Array.from(textLayerEl.querySelectorAll("br"))) {
     const line = br.previousElementSibling;
@@ -43,38 +62,135 @@ function markLineEnds(textLayerEl: HTMLElement) {
   }
 }
 
-// Rebuilds a selection as prose, using the same line joining as the stored
-// text (lib/pdf-client.ts). Without this the browser serialises the text
-// layer itself, which hands the clipboard one <span> per typeset line —
-// complete with inline `left`/`top`/`transform` styles — so a pasted
-// paragraph arrives hard-wrapped mid-sentence.
+// Rebuilds a selection as prose, using the same assembly as the stored text.
+// Without this the browser serialises the text layer itself, which hands the
+// clipboard one <span> per typeset line — complete with inline
+// `left`/`top`/`transform` styles — so a pasted paragraph arrives
+// hard-wrapped mid-sentence.
 function selectionAsProse(range: Range): string {
   const fragment = range.cloneContents();
-  const lines: string[] = [];
-  let current = "";
-
-  for (const span of Array.from(fragment.querySelectorAll("span"))) {
-    current += span.textContent ?? "";
-    if (span.hasAttribute("data-eol")) {
-      lines.push(current);
-      current = "";
-    }
-  }
-  if (current) lines.push(current);
-
-  return joinLines(lines);
+  const pieces: TextPiece[] = Array.from(fragment.querySelectorAll("span")).map(
+    (span) => ({
+      text: span.textContent ?? "",
+      endsLine: span.hasAttribute("data-eol"),
+    }),
+  );
+  return assemblePage(pieces).text;
 }
 
-export function PdfReader({ fileUrl }: { fileUrl: string }) {
+function pageNumberOf(node: Node): number | null {
+  const element =
+    node.nodeType === Node.TEXT_NODE ? node.parentElement : (node as HTMLElement);
+  const pageEl = element?.closest<HTMLElement>(".pdf-page");
+  const value = pageEl?.dataset.pageNumber;
+  return value ? Number(value) : null;
+}
+
+// A highlight painted before the server has confirmed it, so releasing a
+// selection looks instant instead of blinking empty until the refresh lands.
+const PENDING_ID = "pending";
+
+export function PdfReader({
+  itemId,
+  fileUrl,
+  contentLength,
+  highlights,
+  highlightsById,
+}: {
+  itemId: string;
+  fileUrl: string;
+  contentLength: number;
+  highlights: PdfHighlight[];
+  highlightsById: Record<string, HighlightInfo>;
+}) {
+  // The signed URL is minted per request, so it differs on every server
+  // render — including the router.refresh() after each highlight is saved.
+  // Left as an effect dependency it would tear the whole document down and
+  // re-rasterise it every time the user highlights anything. The document
+  // behind the URL is immutable, so the first one is kept for the session.
+  const [documentUrl] = useState(fileUrl);
+
   const containerRef = useRef<HTMLDivElement>(null);
+  const slotsRef = useRef(new Map<number, PageSlot>());
+  const pageStartsRef = useRef<number[] | null>(null);
+  const fullTextRef = useRef<string>("");
+  // Read by paintPage, which has to stay stable across renders so the render
+  // effect isn't torn down every time the highlight list changes. Kept in
+  // step by the effect below rather than during render.
+  const highlightsRef = useRef(highlights);
+  const pendingHighlightRef = useRef<PdfHighlight | null>(null);
+
   const [error, setError] = useState<string | null>(null);
   const [pageCount, setPageCount] = useState<number | null>(null);
+  // Highlighting stays off until the page texts have been re-derived and
+  // agree with what was stored. Painting against offsets that don't line up
+  // would put highlights on the wrong words, which is worse than not
+  // offering the feature.
+  const [textReady, setTextReady] = useState(false);
+  const [textMismatch, setTextMismatch] = useState(false);
+
+  // Takes a highlight off the page straight away rather than waiting for the
+  // server round trip and refresh to confirm it.
+  const unpaint = useCallback((highlightId: string) => {
+    for (const slot of slotsRef.current.values()) {
+      slot.highlightLayer
+        ?.querySelectorAll(`[data-highlight-id="${CSS.escape(highlightId)}"]`)
+        .forEach((mark) => mark.remove());
+    }
+  }, []);
+
+  const { createAndShow, showExisting, overlay } = useHighlightPopover({
+    itemId,
+    highlightsById,
+    onUndo: () => {
+      pendingHighlightRef.current = null;
+      unpaint(PENDING_ID);
+    },
+    onDeleteExisting: unpaint,
+  });
+
+  // Paints every highlight that overlaps one page. Called after the page
+  // renders and again whenever the highlight list changes.
+  const paintPage = useCallback((pageNum: number) => {
+    const slot = slotsRef.current.get(pageNum);
+    const pageStarts = pageStartsRef.current;
+    if (!slot?.textMap || !slot.highlightLayer || !pageStarts) return;
+
+    const pageStart = pageStarts[pageNum - 1];
+    const pageEnd = pageStart + slot.textMap.text.length;
+    slot.highlightLayer.replaceChildren();
+
+    const pending = pendingHighlightRef.current;
+    const toPaint = pending
+      ? [...highlightsRef.current, pending]
+      : highlightsRef.current;
+
+    for (const highlight of toPaint) {
+      if (highlight.endOffset <= pageStart || highlight.startOffset >= pageEnd) {
+        continue;
+      }
+      const from = Math.max(highlight.startOffset - pageStart, 0);
+      const to = Math.min(highlight.endOffset - pageStart, slot.textMap.text.length);
+
+      for (const rect of rectsForOffsets(slot.textMap, slot.el, from, to)) {
+        const mark = document.createElement("div");
+        mark.className = "pdf-highlight";
+        mark.dataset.highlightId = highlight.id;
+        mark.style.top = `${rect.top}px`;
+        mark.style.left = `${rect.left}px`;
+        mark.style.width = `${rect.width}px`;
+        mark.style.height = `${rect.height}px`;
+        slot.highlightLayer.appendChild(mark);
+      }
+    }
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
     let doc: PDFDocumentProxy | null = null;
     let observer: IntersectionObserver | null = null;
-    const slots = new Map<number, PageSlot>();
+    const slots = slotsRef.current;
+    slots.clear();
 
     async function renderPage(pageNum: number) {
       const slot = slots.get(pageNum);
@@ -106,9 +222,17 @@ export function PdfReader({ fileUrl }: { fileUrl: string }) {
         }).promise;
         if (cancelled) return;
 
+        // Between the canvas and the text layer, so highlights sit over the
+        // painted glyphs but under the selectable text. DOM order is what
+        // stacks them — no z-index needed.
+        const highlightLayer = document.createElement("div");
+        highlightLayer.className = "pdf-highlight-layer";
+        slot.el.appendChild(highlightLayer);
+        slot.highlightLayer = highlightLayer;
+
         // Invisible text positioned exactly over the rendered glyphs — this
-        // is what makes a canvas selectable, and the surface highlighting
-        // will attach to.
+        // is what makes a canvas selectable, and what selections are mapped
+        // back to stored offsets through.
         const textLayerEl = document.createElement("div");
         textLayerEl.className = "textLayer";
         slot.el.appendChild(textLayerEl);
@@ -120,9 +244,11 @@ export function PdfReader({ fileUrl }: { fileUrl: string }) {
         });
         await textLayer.render();
         markLineEnds(textLayerEl);
+        slot.textMap = buildPageTextMap(textLayerEl);
 
         page.cleanup();
         slot.rendered = true;
+        paintPage(pageNum);
       } catch (e) {
         if (!cancelled) {
           setError(
@@ -145,6 +271,8 @@ export function PdfReader({ fileUrl }: { fileUrl: string }) {
       });
       slot.el.replaceChildren();
       slot.rendered = false;
+      slot.textMap = null;
+      slot.highlightLayer = null;
     }
 
     async function init() {
@@ -152,7 +280,7 @@ export function PdfReader({ fileUrl }: { fileUrl: string }) {
       if (!container) return;
 
       try {
-        doc = await openPdfFromUrl(fileUrl);
+        doc = await openPdfFromUrl(documentUrl);
         if (cancelled) return;
 
         setPageCount(doc.numPages);
@@ -183,7 +311,14 @@ export function PdfReader({ fileUrl }: { fileUrl: string }) {
           el.style.setProperty("--total-scale-factor", `${cssScale}`);
           container.appendChild(el);
 
-          slots.set(pageNum, { el, cssScale, rendered: false, rendering: false });
+          slots.set(pageNum, {
+            el,
+            cssScale,
+            rendered: false,
+            rendering: false,
+            textMap: null,
+            highlightLayer: null,
+          });
           page.cleanup();
         }
 
@@ -205,6 +340,31 @@ export function PdfReader({ fileUrl }: { fileUrl: string }) {
           { rootMargin: RENDER_MARGIN },
         );
         for (const slot of slots.values()) observer.observe(slot.el);
+
+        // Rendering has already started by this point; the text pass only
+        // gates highlighting, so it runs after rather than holding up the
+        // first page.
+        const pageTexts = await extractPdfPageTexts(doc);
+        if (cancelled) return;
+
+        const starts: number[] = [];
+        let cursor = 0;
+        for (const pageText of pageTexts) {
+          starts.push(cursor);
+          cursor += pageText.length + 2;
+        }
+        pageStartsRef.current = starts;
+        fullTextRef.current = joinPages(pageTexts);
+
+        if (fullTextRef.current.length !== contentLength) {
+          // The stored text was produced by a different extraction than the
+          // one running now, so offsets from this session wouldn't agree
+          // with offsets already saved.
+          setTextMismatch(true);
+        } else {
+          setTextReady(true);
+          for (const pageNum of slots.keys()) paintPage(pageNum);
+        }
       } catch (e) {
         if (!cancelled) {
           setError(
@@ -222,7 +382,16 @@ export function PdfReader({ fileUrl }: { fileUrl: string }) {
       for (const pageNum of slots.keys()) releasePage(pageNum);
       void doc?.destroy();
     };
-  }, [fileUrl]);
+  }, [documentUrl, contentLength, paintPage]);
+
+  // Repaint when the highlight list changes (a save or delete landing via
+  // router.refresh()).
+  useEffect(() => {
+    highlightsRef.current = highlights;
+    // The refresh that carries a new highlight also retires its stand-in.
+    pendingHighlightRef.current = null;
+    for (const pageNum of slotsRef.current.keys()) paintPage(pageNum);
+  }, [highlights, paintPage]);
 
   useEffect(() => {
     function handleCopy(event: ClipboardEvent) {
@@ -247,6 +416,97 @@ export function PdfReader({ fileUrl }: { fileUrl: string }) {
     return () => document.removeEventListener("copy", handleCopy);
   }, []);
 
+  // The painted rectangles don't take pointer events — they'd swallow
+  // selections — so a tap is matched against their geometry instead of being
+  // dispatched to them.
+  function highlightAt(x: number, y: number): { id: string; rect: DOMRect } | null {
+    for (const slot of slotsRef.current.values()) {
+      const marks = slot.highlightLayer?.querySelectorAll<HTMLElement>(
+        "[data-highlight-id]",
+      );
+      for (const mark of marks ?? []) {
+        const id = mark.dataset.highlightId;
+        if (!id || id === PENDING_ID) continue;
+        const rect = mark.getBoundingClientRect();
+        if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
+          return { id, rect };
+        }
+      }
+    }
+    return null;
+  }
+
+  // A highlight is saved the moment a selection is released, matching the
+  // article reader — there's no draft state to confirm.
+  function handlePointerUp(e: React.PointerEvent) {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    if (!textReady) return;
+
+    const selection = window.getSelection();
+    const container = containerRef.current;
+    if (!container) return;
+
+    // A plain tap (no drag) leaves the selection collapsed. If it landed on
+    // an existing highlight, show its popover — pointerup rather than click
+    // for the same reason as the article reader: tapping selectable text on
+    // iOS Safari doesn't reliably synthesize a click on the first tap.
+    if (!selection || selection.isCollapsed || selection.rangeCount === 0) {
+      const hit = highlightAt(e.clientX, e.clientY);
+      if (hit) showExisting(hit.id, hit.rect);
+      return;
+    }
+
+    const range = selection.getRangeAt(0);
+    if (!container.contains(range.commonAncestorContainer)) return;
+
+    const offsets = offsetsForRange(range);
+    if (!offsets) return;
+
+    const { startOffset, endOffset } = offsets;
+    const text = fullTextRef.current.slice(startOffset, endOffset).trim();
+    if (!text) return;
+
+    const anchor = range.getBoundingClientRect();
+
+    // Paint it before the round trip, then clear the browser's own selection:
+    // without a stand-in the passage would flash back to unhighlighted until
+    // the refresh lands.
+    pendingHighlightRef.current = { id: PENDING_ID, startOffset, endOffset };
+    for (const pageNum of slotsRef.current.keys()) paintPage(pageNum);
+    selection.removeAllRanges();
+
+    createAndShow({ text, startOffset, endOffset, anchor });
+  }
+
+  function offsetsForRange(range: Range) {
+    const pageStarts = pageStartsRef.current;
+    if (!pageStarts) return null;
+
+    const startPage = pageNumberOf(range.startContainer);
+    const endPage = pageNumberOf(range.endContainer);
+    if (!startPage) return null;
+
+    const startMap = slotsRef.current.get(startPage)?.textMap;
+    if (!startMap) return null;
+
+    const localStart = offsetAtPoint(startMap, range.startContainer, range.startOffset);
+    if (localStart === null) return null;
+    const startOffset = pageStarts[startPage - 1] + localStart;
+
+    // A selection dragged past the end of a page ends on a later page, or on
+    // no page at all if it ran into the gap between them.
+    const resolvedEndPage = endPage ?? startPage;
+    const endMap = slotsRef.current.get(resolvedEndPage)?.textMap;
+    if (!endMap) return null;
+
+    const localEnd =
+      offsetAtPoint(endMap, range.endContainer, range.endOffset) ?? endMap.text.length;
+    const endOffset = pageStarts[resolvedEndPage - 1] + localEnd;
+
+    if (endOffset <= startOffset) return null;
+    return { startOffset, endOffset };
+  }
+
   return (
     <div>
       {error && (
@@ -257,7 +517,15 @@ export function PdfReader({ fileUrl }: { fileUrl: string }) {
       {!error && pageCount === null && (
         <p className="mb-4 text-sm text-muted">Loading PDF…</p>
       )}
-      <div ref={containerRef} />
+      {textMismatch && (
+        <p className="mb-4 border border-border-strong px-3 py-2 text-sm text-muted">
+          This PDF&rsquo;s text doesn&rsquo;t match what was stored when it was
+          added, so highlighting is unavailable for it. Re-adding the file will
+          fix it.
+        </p>
+      )}
+      <div ref={containerRef} onPointerUp={handlePointerUp} />
+      {overlay}
     </div>
   );
 }

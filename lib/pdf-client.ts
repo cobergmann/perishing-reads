@@ -1,8 +1,9 @@
 import type {
   PDFDocumentProxy,
-  PDFPageProxy,
+  TextContent,
   TextItem,
 } from "pdfjs-dist/types/src/display/api";
+import { assemblePage, joinPages, type TextPiece } from "./pdf-text";
 
 const PDFJS_ASSETS = "/pdfjs";
 
@@ -51,80 +52,47 @@ export async function openPdfFromUrl(url: string): Promise<PDFDocumentProxy> {
   return pdfjs.getDocument({ ...DOCUMENT_ASSET_PARAMS, url }).promise;
 }
 
-// Turns the lines of a PDF back into prose.
-//
-// A PDF has no sentences, only typeset lines: text is broken wherever the
-// typesetter needed to break it, mid-sentence and mid-word. Those breaks are
-// presentation, not content — nobody quoting a paper wants it hard-wrapped at
-// someone else's column width — so they're joined back up here.
-//
-// Trailing hyphens are dropped rather than kept, since an end-of-line hyphen
-// in a justified document is nearly always one the typesetter inserted. The
-// exception is a real compound that happens to break at the hyphen, which
-// this turns into "wellknown"; that's the rarer error, and the less
-// recoverable alternative is leaving "microencap- sulation" in every quote.
-export function joinLines(lines: string[]): string {
-  let out = "";
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-    if (!out) {
-      out = trimmed;
-    } else if (/\p{L}-$/u.test(out)) {
-      out = `${out.slice(0, -1)}${trimmed}`;
-    } else {
-      out += ` ${trimmed}`;
-    }
-  }
-  return out;
-}
-
-const PAGE_SEPARATOR = "\n\n";
-
-// The single source of truth for a PDF item's text.
-//
-// Whatever this returns at upload time is what gets stored in Item.content,
-// and highlight offsets index into it. The reader re-runs this same function
-// on the same file to line those offsets back up with the rendered text
-// layer, so the ONLY hard requirement is that it stays deterministic: same
-// bytes in, same string out. Any change to how lines are joined silently
-// shifts every highlight saved before the change.
-//
-// Note this keeps no paragraph structure within a page — a text layer
-// doesn't record where paragraphs start, and recovering that from glyph
-// geometry is guesswork. Pages are the only boundary that's actually known.
-export async function extractPdfText(doc: PDFDocumentProxy): Promise<string> {
-  const pages: string[] = [];
-  for (let pageNum = 1; pageNum <= doc.numPages; pageNum++) {
-    const page = await doc.getPage(pageNum);
-    try {
-      pages.push(joinLines(await extractPageLines(page)));
-    } finally {
-      page.cleanup();
-    }
-  }
-  return pages.join(PAGE_SEPARATOR);
-}
-
-async function extractPageLines(page: PDFPageProxy): Promise<string[]> {
-  const content = await page.getTextContent();
-  const lines: string[] = [];
-  let current = "";
-
+// The pieces of text pdf.js reports for a page, in the order it reports
+// them. The rendered text layer produces one span per piece, in the same
+// order, which is what lets a selection be mapped back to stored offsets.
+export function pageTextPieces(content: TextContent): TextPiece[] {
+  const pieces: TextPiece[] = [];
   for (const item of content.items) {
     // The items array mixes TextItem with TextMarkedContent (structure
     // markers carrying no text at all).
     if (!("str" in item)) continue;
     const textItem = item as TextItem;
-    current += textItem.str;
-    if (textItem.hasEOL) {
-      lines.push(current);
-      current = "";
+    pieces.push({ text: textItem.str, endsLine: textItem.hasEOL });
+  }
+  return pieces;
+}
+
+export async function extractPdfPageTexts(
+  doc: PDFDocumentProxy,
+): Promise<string[]> {
+  const pages: string[] = [];
+  for (let pageNum = 1; pageNum <= doc.numPages; pageNum++) {
+    const page = await doc.getPage(pageNum);
+    try {
+      const content = await page.getTextContent();
+      pages.push(assemblePage(pageTextPieces(content)).text);
+    } finally {
+      page.cleanup();
     }
   }
-  if (current) lines.push(current);
+  return pages;
+}
 
-  return lines;
+// The single source of truth for a PDF item's text.
+//
+// Whatever this returns at upload time is what gets stored in Item.content,
+// and highlight offsets index into it. The reader re-derives the same text
+// from the same file to line those offsets back up with the rendered text
+// layer, so the ONLY hard requirement is that it stays deterministic: same
+// bytes in, same string out. Both sides go through assemblePage precisely so
+// there is one implementation to stay consistent with.
+export async function extractPdfText(doc: PDFDocumentProxy): Promise<string> {
+  return joinPages(await extractPdfPageTexts(doc));
 }
 
 export type PdfMetadata = { title: string | null; author: string | null };
