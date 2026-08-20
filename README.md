@@ -37,9 +37,21 @@ API). To deploy:
    usable free tiers.
 2. Set `DATABASE_URL` in your hosting provider's environment variables to
    that instance's connection string.
-3. Run `npx prisma migrate deploy` against it once (applies the schema).
-4. Deploy the Next.js app to a host of your choice (e.g.
+3. Deploy the Next.js app to a host of your choice (e.g.
    [Vercel](https://vercel.com)).
+
+The build runs `prisma migrate deploy` before `next build`, so a deploy
+applies whatever migrations the database is missing and does nothing when
+it's already up to date. A schema change reaches the database as part of
+shipping the code that needs it, rather than being a separate step someone
+has to remember — forgetting it takes the site down, since the deployed
+code queries columns that don't exist yet.
+
+Note this runs on *every* deploy the host builds, previews included. Where
+preview and production share one `DATABASE_URL`, a preview build therefore
+migrates the production database — which is what lets a preview of a
+schema change work at all, but does mean an abandoned branch can leave its
+migration applied. Give previews their own database if that matters.
 
 There's no authentication in v1 — this is built for a single user. If you
 deploy it somewhere reachable on the open internet, put it behind something
