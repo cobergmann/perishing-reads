@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist/types/src/display/api";
-import { joinLines, loadPdfJs, openPdfFromUrl } from "@/lib/pdf-client";
+import { loadPdfJs, openPdfFromUrl } from "@/lib/pdf-client";
+import { assemblePage, type TextPiece } from "@/lib/pdf-text";
 
 // Pages are rasterised at this multiple of CSS pixels so text stays sharp on
 // HiDPI screens. Capped at 2 because the canvas backing store grows with the
@@ -50,19 +51,13 @@ function markLineEnds(textLayerEl: HTMLElement) {
 // paragraph arrives hard-wrapped mid-sentence.
 function selectionAsProse(range: Range): string {
   const fragment = range.cloneContents();
-  const lines: string[] = [];
-  let current = "";
-
-  for (const span of Array.from(fragment.querySelectorAll("span"))) {
-    current += span.textContent ?? "";
-    if (span.hasAttribute("data-eol")) {
-      lines.push(current);
-      current = "";
-    }
-  }
-  if (current) lines.push(current);
-
-  return joinLines(lines);
+  const pieces: TextPiece[] = Array.from(fragment.querySelectorAll("span")).map(
+    (span) => ({
+      text: span.textContent ?? "",
+      endsLine: span.hasAttribute("data-eol"),
+    }),
+  );
+  return assemblePage(pieces).text;
 }
 
 export function PdfReader({ fileUrl }: { fileUrl: string }) {
