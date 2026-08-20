@@ -3,8 +3,10 @@ import { prisma } from "@/lib/prisma";
 import { renderParagraphs } from "@/lib/highlight-render";
 import type { Formatting } from "@/lib/formatting";
 import { Reader } from "./reader";
+import { PdfReader } from "./pdf-reader";
 import { ProgressTracker } from "./progress-tracker";
 import { requireUserId } from "@/lib/supabase/dal";
+import { createPdfReadUrl } from "@/lib/storage";
 
 const SOURCE_LABELS: Record<string, string> = {
   SUBSTACK: "Substack",
@@ -29,18 +31,30 @@ export default async function ItemPage(props: PageProps<"/items/[id]">) {
 
   if (!item) notFound();
 
-  const paragraphs = renderParagraphs(
-    item.content,
-    item.highlights,
-    item.formatting as Formatting | null,
-  );
+  // An item backed by a stored file is shown as the original document rather
+  // than as reflowed text. The signed URL is minted per request (it expires),
+  // so it can't be part of a cached render.
+  const isPdf = Boolean(item.storagePath);
+  const pdfUrl = item.storagePath ? await createPdfReadUrl(item.storagePath) : null;
+
+  const paragraphs = isPdf
+    ? null
+    : renderParagraphs(
+        item.content,
+        item.highlights,
+        item.formatting as Formatting | null,
+      );
   const highlightsById = Object.fromEntries(
     item.highlights.map((h) => [h.id, { text: h.text, note: h.note }]),
   );
 
   return (
     <article className="pb-32">
-      <ProgressTracker itemId={item.id} initialProgress={item.progress} />
+      {/* Scroll-depth progress is meaningless while a PDF is still painting
+          its pages in, so PDFs opt out of it for now. */}
+      {!isPdf && (
+        <ProgressTracker itemId={item.id} initialProgress={item.progress} />
+      )}
 
       <header className="mb-10 border-b border-border pb-6">
         <h1 className="text-3xl font-reading">{item.title}</h1>
@@ -67,9 +81,13 @@ export default async function ItemPage(props: PageProps<"/items/[id]">) {
         </p>
       </header>
 
-      <Reader itemId={item.id} highlightsById={highlightsById}>
-        {paragraphs}
-      </Reader>
+      {pdfUrl ? (
+        <PdfReader fileUrl={pdfUrl} />
+      ) : (
+        <Reader itemId={item.id} highlightsById={highlightsById}>
+          {paragraphs}
+        </Reader>
+      )}
     </article>
   );
 }

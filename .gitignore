@@ -39,3 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# copied out of node_modules by scripts/copy-pdf-worker.mjs on postinstall
+/public/pdfjs/

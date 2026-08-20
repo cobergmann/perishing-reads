@@ -90,45 +90,9 @@ export async function extractFromHtml(html: string): Promise<IngestResult> {
   return extractReadableArticle(html);
 }
 
-export async function extractFromPdf(
-  data: Buffer | Uint8Array,
-  fallbackTitle: string,
-): Promise<IngestResult> {
-  const { PDFParse } = await import("pdf-parse");
-  const parser = new PDFParse({ data });
-  try {
-    // pdf-parse doesn't support concurrent calls against the same parser
-    // instance (Promise.all here throws a DataCloneError deep in pdf.js'
-    // worker messaging) — these must run sequentially.
-    const info = await parser.getInfo().catch(() => null);
-    const text = await parser.getText();
-
-    const rawTitle = info?.info?.Title?.trim();
-    const rawAuthor = info?.info?.Author?.trim();
-
-    const content = text.text
-      .replace(/\r\n/g, "\n")
-      .replace(/\n{3,}/g, "\n\n")
-      .split("\n\n")
-      .map((p) => p.trim())
-      .filter((p) => p.length > 0)
-      .join("\n\n");
-
-    if (!content) {
-      throw new Error(
-        "No extractable text was found in this PDF — it may be a scanned/image PDF, which isn't supported yet.",
-      );
-    }
-
-    return {
-      title: rawTitle || fallbackTitle,
-      byline: rawAuthor || null,
-      content,
-    };
-  } finally {
-    await parser.destroy();
-  }
-}
+// PDFs are no longer flattened to text on the server: they're rendered as
+// real pages in the browser by pdf.js, which also extracts their text (see
+// lib/pdf-client.ts). Nothing server-side needs to parse a PDF any more.
 
 export function extractFromText(text: string, fallbackTitle: string): IngestResult {
   const normalized = text.replace(/\r\n/g, "\n").trim();

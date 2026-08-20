@@ -70,3 +70,59 @@ mark.highlight:hover,
 mark.highlight[data-active="true"] {
   background: var(--highlight-bg-active);
 }
+
+/* pdf.js text layer.
+ *
+ * These are the handful of rules from pdfjs-dist/web/pdf_viewer.css that the
+ * text layer actually needs, lifted rather than imported: that file is ~5k
+ * lines of viewer chrome (toolbars, annotation editors, sidebars) we don't
+ * render, and it styles bare element selectors that would leak into the rest
+ * of the app.
+ *
+ * The layer is transparent text positioned exactly over the rendered canvas
+ * glyphs — invisible, but selectable, which is what lets the browser's own
+ * selection work on top of a PDF page. */
+.pdf-page {
+  background: #fff;
+}
+
+.textLayer {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  opacity: 1;
+  line-height: 1;
+  text-align: initial;
+  transform-origin: 0 0;
+  forced-color-adjust: none;
+  text-size-adjust: none;
+  -webkit-text-size-adjust: none;
+  caret-color: CanvasText;
+  z-index: 0;
+}
+
+.textLayer :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+
+.textLayer > :not(.markedContent),
+.textLayer .markedContent span:not(.markedContent) {
+  z-index: 1;
+}
+
+/* Structure markers carry no glyphs; left at natural size they would add
+ * stray selectable boxes. */
+.textLayer span.markedContent {
+  top: 0;
+  height: 0;
+}
+
+.textLayer span[role="img"] {
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
