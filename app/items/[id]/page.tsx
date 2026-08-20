@@ -89,6 +89,7 @@ export default async function ItemPage(props: PageProps<"/items/[id]">) {
           itemId={item.id}
           fileUrl={pdfUrl}
           contentLength={item.content.length}
+          highlightsById={highlightsById}
           highlights={item.highlights.map((h) => ({
             id: h.id,
             startOffset: h.startOffset,

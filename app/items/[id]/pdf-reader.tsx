@@ -1,7 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist/types/src/display/api";
 import {
   extractPdfPageTexts,
@@ -15,7 +14,10 @@ import {
   rectsForOffsets,
   type PageTextMap,
 } from "./pdf-selection";
-import { createHighlight } from "./actions";
+import {
+  useHighlightPopover,
+  type HighlightInfo,
+} from "./use-highlight-popover";
 
 // Pages are rasterised at this multiple of CSS pixels so text stays sharp on
 // HiDPI screens. Capped at 2 because the canvas backing store grows with the
@@ -84,16 +86,22 @@ function pageNumberOf(node: Node): number | null {
   return value ? Number(value) : null;
 }
 
+// A highlight painted before the server has confirmed it, so releasing a
+// selection looks instant instead of blinking empty until the refresh lands.
+const PENDING_ID = "pending";
+
 export function PdfReader({
   itemId,
   fileUrl,
   contentLength,
   highlights,
+  highlightsById,
 }: {
   itemId: string;
   fileUrl: string;
   contentLength: number;
   highlights: PdfHighlight[];
+  highlightsById: Record<string, HighlightInfo>;
 }) {
   // The signed URL is minted per request, so it differs on every server
   // render — including the router.refresh() after each highlight is saved.
@@ -110,6 +118,7 @@ export function PdfReader({
   // effect isn't torn down every time the highlight list changes. Kept in
   // step by the effect below rather than during render.
   const highlightsRef = useRef(highlights);
+  const pendingHighlightRef = useRef<PdfHighlight | null>(null);
 
   const [error, setError] = useState<string | null>(null);
   const [pageCount, setPageCount] = useState<number | null>(null);
@@ -120,8 +129,25 @@ export function PdfReader({
   const [textReady, setTextReady] = useState(false);
   const [textMismatch, setTextMismatch] = useState(false);
 
-  const [pending, startTransition] = useTransition();
-  const router = useRouter();
+  // Takes a highlight off the page straight away rather than waiting for the
+  // server round trip and refresh to confirm it.
+  const unpaint = useCallback((highlightId: string) => {
+    for (const slot of slotsRef.current.values()) {
+      slot.highlightLayer
+        ?.querySelectorAll(`[data-highlight-id="${CSS.escape(highlightId)}"]`)
+        .forEach((mark) => mark.remove());
+    }
+  }, []);
+
+  const { createAndShow, showExisting, overlay } = useHighlightPopover({
+    itemId,
+    highlightsById,
+    onUndo: () => {
+      pendingHighlightRef.current = null;
+      unpaint(PENDING_ID);
+    },
+    onDeleteExisting: unpaint,
+  });
 
   // Paints every highlight that overlaps one page. Called after the page
   // renders and again whenever the highlight list changes.
@@ -134,7 +160,12 @@ export function PdfReader({
     const pageEnd = pageStart + slot.textMap.text.length;
     slot.highlightLayer.replaceChildren();
 
-    for (const highlight of highlightsRef.current) {
+    const pending = pendingHighlightRef.current;
+    const toPaint = pending
+      ? [...highlightsRef.current, pending]
+      : highlightsRef.current;
+
+    for (const highlight of toPaint) {
       if (highlight.endOffset <= pageStart || highlight.startOffset >= pageEnd) {
         continue;
       }
@@ -357,6 +388,8 @@ export function PdfReader({
   // router.refresh()).
   useEffect(() => {
     highlightsRef.current = highlights;
+    // The refresh that carries a new highlight also retires its stand-in.
+    pendingHighlightRef.current = null;
     for (const pageNum of slotsRef.current.keys()) paintPage(pageNum);
   }, [highlights, paintPage]);
 
@@ -383,13 +416,43 @@ export function PdfReader({
     return () => document.removeEventListener("copy", handleCopy);
   }, []);
 
+  // The painted rectangles don't take pointer events — they'd swallow
+  // selections — so a tap is matched against their geometry instead of being
+  // dispatched to them.
+  function highlightAt(x: number, y: number): { id: string; rect: DOMRect } | null {
+    for (const slot of slotsRef.current.values()) {
+      const marks = slot.highlightLayer?.querySelectorAll<HTMLElement>(
+        "[data-highlight-id]",
+      );
+      for (const mark of marks ?? []) {
+        const id = mark.dataset.highlightId;
+        if (!id || id === PENDING_ID) continue;
+        const rect = mark.getBoundingClientRect();
+        if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
+          return { id, rect };
+        }
+      }
+    }
+    return null;
+  }
+
   // A highlight is saved the moment a selection is released, matching the
   // article reader — there's no draft state to confirm.
-  function handlePointerUp() {
+  function handlePointerUp(e: React.PointerEvent) {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
     if (!textReady) return;
+
     const selection = window.getSelection();
     const container = containerRef.current;
-    if (!container || !selection || selection.isCollapsed || selection.rangeCount === 0) {
+    if (!container) return;
+
+    // A plain tap (no drag) leaves the selection collapsed. If it landed on
+    // an existing highlight, show its popover — pointerup rather than click
+    // for the same reason as the article reader: tapping selectable text on
+    // iOS Safari doesn't reliably synthesize a click on the first tap.
+    if (!selection || selection.isCollapsed || selection.rangeCount === 0) {
+      const hit = highlightAt(e.clientX, e.clientY);
+      if (hit) showExisting(hit.id, hit.rect);
       return;
     }
 
@@ -403,14 +466,16 @@ export function PdfReader({
     const text = fullTextRef.current.slice(startOffset, endOffset).trim();
     if (!text) return;
 
-    window.getSelection()?.removeAllRanges();
-    startTransition(async () => {
-      try {
-        await createHighlight({ itemId, text, startOffset, endOffset, note: null });
-      } finally {
-        router.refresh();
-      }
-    });
+    const anchor = range.getBoundingClientRect();
+
+    // Paint it before the round trip, then clear the browser's own selection:
+    // without a stand-in the passage would flash back to unhighlighted until
+    // the refresh lands.
+    pendingHighlightRef.current = { id: PENDING_ID, startOffset, endOffset };
+    for (const pageNum of slotsRef.current.keys()) paintPage(pageNum);
+    selection.removeAllRanges();
+
+    createAndShow({ text, startOffset, endOffset, anchor });
   }
 
   function offsetsForRange(range: Range) {
@@ -460,7 +525,7 @@ export function PdfReader({
         </p>
       )}
       <div ref={containerRef} onPointerUp={handlePointerUp} />
-      {pending && <p className="mt-2 text-sm text-muted">Saving…</p>}
+      {overlay}
     </div>
   );
 }
