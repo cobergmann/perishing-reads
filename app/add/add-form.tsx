@@ -5,7 +5,18 @@ import { unstable_rethrow } from "next/navigation";
 import type { SourceType } from "@prisma/client";
 import type { Formatting } from "@/lib/formatting";
 import { MAX_PDF_BYTES, PDF_TOO_LARGE_MESSAGE } from "@/lib/limits";
-import { extractContent, saveItem, type ExtractInput } from "./actions";
+import {
+  createPdfUpload,
+  discardPdfUpload,
+  extractContent,
+  saveItem,
+  type ExtractInput,
+} from "./actions";
+import {
+  extractPdfMetadata,
+  extractPdfText,
+  openPdfFromData,
+} from "@/lib/pdf-client";
 
 type Method = "url" | "html" | "pdf" | "text";
 
@@ -28,17 +39,7 @@ function guessSource(method: Method, url: string): SourceType {
   return "ARTICLE";
 }
 
-function fileToBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = reader.result as string;
-      resolve(result.split(",")[1] ?? "");
-    };
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
-}
+type PdfUpload = { storagePath: string; pageCount: number; hasText: boolean };
 
 export function AddForm() {
   const [method, setMethod] = useState<Method>("url");
@@ -48,9 +49,12 @@ export function AddForm() {
   const [textTitle, setTextTitle] = useState("");
   const [pdfFile, setPdfFile] = useState<File | null>(null);
 
-  const [extracting, startExtracting] = useTransition();
   const [saving, startSaving] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  // Which step of "Continue" is running, or null when idle. A PDF goes
+  // through several (parse, then upload — the latter slow on a 25MB file),
+  // so the label says which rather than just that something is happening.
+  const [status, setStatus] = useState<string | null>(null);
 
   const [review, setReview] = useState<{
     title: string;
@@ -59,31 +63,94 @@ export function AddForm() {
     sourceUrl: string | null;
     content: string;
     formatting?: Formatting;
+    pdf?: PdfUpload;
   } | null>(null);
+
+  // A PDF never reaches a Server Action as bytes. It's parsed here in the
+  // browser (pdf.js is the only thing that can render it anyway, and having
+  // the *same* extractor produce the stored text is what will let highlight
+  // offsets line up with the rendered page later), then uploaded straight to
+  // Supabase Storage with a one-shot signed URL.
+  async function handlePdf() {
+    if (!pdfFile) {
+      setError("Choose a PDF file first.");
+      return;
+    }
+    if (pdfFile.size > MAX_PDF_BYTES) {
+      setError(PDF_TOO_LARGE_MESSAGE);
+      return;
+    }
+
+    const file = pdfFile;
+    setError(null);
+
+    try {
+      setStatus("Reading PDF…");
+      const bytes = await file.arrayBuffer();
+
+      let doc;
+      try {
+        doc = await openPdfFromData(bytes);
+      } catch {
+        throw new Error(
+          "This file couldn't be opened as a PDF — it may be corrupt or password-protected.",
+        );
+      }
+
+      const meta = await extractPdfMetadata(doc);
+      const text = await extractPdfText(doc);
+      const pageCount = doc.numPages;
+      await doc.destroy();
+
+      setStatus("Uploading…");
+      const { path, signedUrl } = await createPdfUpload({
+        fileName: file.name,
+        size: file.size,
+      });
+
+      const upload = await fetch(signedUrl, {
+        method: "PUT",
+        body: file,
+        headers: { "content-type": "application/pdf" },
+      });
+      if (!upload.ok) {
+        throw new Error(`Upload failed (${upload.status}).`);
+      }
+
+      const fallbackTitle = file.name.replace(/\.pdf$/i, "") || "Untitled";
+      setReview({
+        title: meta.title || fallbackTitle,
+        authors: meta.author ?? "",
+        source: "PDF",
+        sourceUrl: null,
+        content: text,
+        pdf: { storagePath: path, pageCount, hasText: text.trim().length > 0 },
+      });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't add this PDF.");
+    } finally {
+      setStatus(null);
+    }
+  }
 
   async function handleExtract() {
     setError(null);
+    if (method === "pdf") {
+      await handlePdf();
+      return;
+    }
+
     let input: ExtractInput;
     if (method === "url") {
       input = { method: "url", url };
     } else if (method === "html") {
       input = { method: "html", html };
-    } else if (method === "text") {
-      input = { method: "text", text, title: textTitle };
     } else {
-      if (!pdfFile) {
-        setError("Choose a PDF file first.");
-        return;
-      }
-      if (pdfFile.size > MAX_PDF_BYTES) {
-        setError(PDF_TOO_LARGE_MESSAGE);
-        return;
-      }
-      const base64 = await fileToBase64(pdfFile);
-      input = { method: "pdf", base64, filename: pdfFile.name };
+      input = { method: "text", text, title: textTitle };
     }
 
-    startExtracting(async () => {
+    setStatus("Extracting…");
+    try {
       const result = await extractContent(input);
       if (!result.ok) {
         setError(result.error);
@@ -97,7 +164,9 @@ export function AddForm() {
         content: result.result.content,
         formatting: result.result.formatting,
       });
-    });
+    } finally {
+      setStatus(null);
+    }
   }
 
   function handleSave() {
@@ -112,6 +181,8 @@ export function AddForm() {
           sourceUrl: review.sourceUrl,
           content: review.content,
           formatting: review.formatting,
+          storagePath: review.pdf?.storagePath ?? null,
+          pageCount: review.pdf?.pageCount ?? null,
         });
       } catch (e) {
         unstable_rethrow(e);
@@ -120,16 +191,37 @@ export function AddForm() {
     });
   }
 
+  // Leaving the review screen for a PDF means the file is already sitting in
+  // the bucket with nothing pointing at it — drop it rather than leak it.
+  function handleBackFromReview() {
+    const storagePath = review?.pdf?.storagePath;
+    setReview(null);
+    if (storagePath) {
+      void discardPdfUpload({ storagePath }).catch(() => {
+        // A leftover object is not worth blocking the user over.
+      });
+    }
+  }
+
   if (review) {
     return (
       <div className="space-y-6">
         <div>
           <h1 className="text-2xl font-reading">Review before saving</h1>
           <p className="mt-1 text-sm text-muted">
-            {review.content.length.toLocaleString()} characters extracted. Edit the
-            details below — the body text itself will be saved as extracted.
+            {review.pdf
+              ? `${review.pdf.pageCount} page${review.pdf.pageCount === 1 ? "" : "s"} — the PDF will be shown in its original layout.`
+              : `${review.content.length.toLocaleString()} characters extracted. Edit the details below — the body text itself will be saved as extracted.`}
           </p>
         </div>
+
+        {review.pdf && !review.pdf.hasText && (
+          <p className="border border-border-strong bg-black/[.02] px-3 py-2 text-sm text-muted">
+            This PDF has no selectable text layer — it&rsquo;s most likely a scan.
+            It will still be readable, but text can&rsquo;t be selected or
+            highlighted.
+          </p>
+        )}
 
         <div className="space-y-4">
           <label className="block">
@@ -170,6 +262,13 @@ export function AddForm() {
             </select>
           </label>
 
+          {review.pdf && review.pdf.hasText && (
+            <span className="block text-sm text-muted">
+              Extracted text — this is the reading order text selection will
+              follow, not how the page will look
+            </span>
+          )}
+
           <div className="border border-border bg-black/[.02] p-4 font-reading text-sm leading-relaxed text-muted max-h-40 overflow-y-auto whitespace-pre-wrap">
             {review.content.slice(0, 600)}
             {review.content.length > 600 ? "…" : ""}
@@ -187,7 +286,7 @@ export function AddForm() {
             {saving ? "Saving…" : "Save & start reading"}
           </button>
           <button
-            onClick={() => setReview(null)}
+            onClick={handleBackFromReview}
             className="border border-border-strong px-4 py-2 text-sm"
           >
             Back
@@ -288,10 +387,10 @@ export function AddForm() {
 
       <button
         onClick={handleExtract}
-        disabled={extracting}
+        disabled={status !== null}
         className="border border-foreground bg-foreground px-4 py-2 text-sm text-background disabled:opacity-50"
       >
-        {extracting ? "Extracting…" : "Continue"}
+        {status ?? "Continue"}
       </button>
     </div>
   );

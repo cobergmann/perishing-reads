@@ -43,6 +43,13 @@ model Item {
   highlights Highlight[]
   progress   Int         @default(0)
 
+  // Set only for PDF items: the object key in the Supabase Storage bucket
+  // holding the original file. Its presence — not `source` — is what routes
+  // the item to the PDF viewer, since a user can set source to PDF on any
+  // item from the review screen.
+  storagePath String?
+  pageCount   Int?
+
   @@index([userId])
 }
 

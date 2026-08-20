@@ -5,7 +5,6 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import {
   extractFromHtml,
-  extractFromPdf,
   extractFromText,
   extractFromUrl,
   type IngestResult,
@@ -14,12 +13,12 @@ import type { Formatting } from "@/lib/formatting";
 import type { SourceType } from "@prisma/client";
 import { requireUserId } from "@/lib/supabase/dal";
 import { MAX_PDF_BYTES, PDF_TOO_LARGE_MESSAGE } from "@/lib/limits";
+import { createPdfUploadTarget, deletePdfObject, isOwnedPath } from "@/lib/storage";
 
 export type ExtractInput =
   | { method: "url"; url: string }
   | { method: "html"; html: string }
-  | { method: "text"; text: string; title: string }
-  | { method: "pdf"; base64: string; filename: string };
+  | { method: "text"; text: string; title: string };
 
 export async function extractContent(
   input: ExtractInput,
@@ -39,15 +38,6 @@ export async function extractContent(
         if (!input.text.trim()) throw new Error("Paste some text first.");
         result = extractFromText(input.text, input.title.trim() || "Untitled");
         break;
-      case "pdf": {
-        const buffer = Buffer.from(input.base64, "base64");
-        if (buffer.length > MAX_PDF_BYTES) throw new Error(PDF_TOO_LARGE_MESSAGE);
-        result = await extractFromPdf(
-          buffer,
-          input.filename.replace(/\.pdf$/i, "") || "Untitled",
-        );
-        break;
-      }
     }
     return { ok: true, result };
   } catch (error) {
@@ -58,6 +48,33 @@ export async function extractContent(
   }
 }
 
+// Step one of a PDF upload: the browser sends only the file's name and size,
+// and gets back a one-shot signed URL to PUT the bytes at. The file itself
+// never passes through a Server Action, which is what lifts the old 3MB cap
+// (Vercel's request body limit) off PDF uploads.
+export async function createPdfUpload(data: { fileName: string; size: number }) {
+  const userId = await requireUserId();
+
+  if (!Number.isFinite(data.size) || data.size <= 0) {
+    throw new Error("That file looks empty.");
+  }
+  // The bucket enforces this too — this check just fails fast with a message
+  // the user can act on, rather than after a long upload.
+  if (data.size > MAX_PDF_BYTES) {
+    throw new Error(PDF_TOO_LARGE_MESSAGE);
+  }
+
+  return createPdfUploadTarget(userId, data.fileName);
+}
+
+// If the user abandons the review step, the bytes are already in the bucket
+// with no Item pointing at them — clean them up rather than leaking storage.
+export async function discardPdfUpload(data: { storagePath: string }) {
+  const userId = await requireUserId();
+  if (!isOwnedPath(userId, data.storagePath)) throw new Error("Not your file.");
+  await deletePdfObject(data.storagePath);
+}
+
 export async function saveItem(data: {
   title: string;
   authorNames: string[];
@@ -65,12 +82,23 @@ export async function saveItem(data: {
   sourceUrl: string | null;
   content: string;
   formatting?: Formatting;
+  storagePath?: string | null;
+  pageCount?: number | null;
 }) {
   const userId = await requireUserId();
   const title = data.title.trim();
   const content = data.content.trim();
   if (!title) throw new Error("Title is required.");
-  if (!content) throw new Error("Content is empty.");
+  // A scanned PDF has no text layer to extract, but the file itself is the
+  // content and reads perfectly well — only text-only items need text.
+  if (!content && !data.storagePath) throw new Error("Content is empty.");
+
+  // A storage path arrives from the client, so it has to be re-checked
+  // against the caller rather than trusted — otherwise an item could be
+  // pointed at another user's uploaded file.
+  if (data.storagePath && !isOwnedPath(userId, data.storagePath)) {
+    throw new Error("Not your file.");
+  }
 
   const authorNames = [...new Set(data.authorNames.map((n) => n.trim()).filter(Boolean))];
 
@@ -82,6 +110,8 @@ export async function saveItem(data: {
       sourceUrl: data.sourceUrl,
       content,
       formatting: data.formatting ?? undefined,
+      storagePath: data.storagePath ?? null,
+      pageCount: data.pageCount ?? null,
       authors: {
         connectOrCreate: authorNames.map((name) => ({
           where: { name },
