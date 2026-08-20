@@ -1,7 +1,10 @@
 import { createClient } from "@/lib/supabase/server";
-import { PDF_BUCKET } from "@/lib/storage-shared";
 
-export { PDF_BUCKET };
+export const PDF_BUCKET = "pdfs";
+
+export function isOwnedPath(userId: string, storagePath: string): boolean {
+  return storagePath.startsWith(`${userId}/`);
+}
 
 // Objects are keyed by owning user so a single storage policy ("the first
 // path segment must equal your auth uid") is enough to keep one user's
@@ -18,7 +21,9 @@ export function pdfObjectPath(userId: string, fileName: string): string {
 
 // The browser can't be trusted to pick its own object path (it would let one
 // user write into another's folder), so the path is minted server-side and
-// handed back together with a token that authorises exactly that one upload.
+// handed back with a URL that authorises exactly that one upload. The URL is
+// complete — the browser PUTs the file straight to it, with no Supabase
+// client of its own.
 export async function createPdfUploadTarget(userId: string, fileName: string) {
   const supabase = await createClient();
   const path = pdfObjectPath(userId, fileName);
@@ -33,7 +38,7 @@ export async function createPdfUploadTarget(userId: string, fileName: string) {
     );
   }
 
-  return { path: data.path, token: data.token };
+  return { path: data.path, signedUrl: data.signedUrl };
 }
 
 const READ_URL_TTL_SECONDS = 60 * 60;

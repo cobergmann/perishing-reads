@@ -65,6 +65,9 @@ export default async function ItemPage(props: PageProps<"/items/[id]">) {
         )}
         <p className="mt-2 text-xs tracking-wide text-muted uppercase">
           {SOURCE_LABELS[item.source] ?? item.source}
+          {item.pageCount !== null && (
+            <>{` · ${item.pageCount} page${item.pageCount === 1 ? "" : "s"}`}</>
+          )}
           {item.sourceUrl && (
             <>
               {" · "}

@@ -13,7 +13,7 @@ import type { Formatting } from "@/lib/formatting";
 import type { SourceType } from "@prisma/client";
 import { requireUserId } from "@/lib/supabase/dal";
 import { MAX_PDF_BYTES, PDF_TOO_LARGE_MESSAGE } from "@/lib/limits";
-import { createPdfUploadTarget, deletePdfObject } from "@/lib/storage";
+import { createPdfUploadTarget, deletePdfObject, isOwnedPath } from "@/lib/storage";
 
 export type ExtractInput =
   | { method: "url"; url: string }
@@ -71,9 +71,7 @@ export async function createPdfUpload(data: { fileName: string; size: number }) 
 // with no Item pointing at them — clean them up rather than leaking storage.
 export async function discardPdfUpload(data: { storagePath: string }) {
   const userId = await requireUserId();
-  if (!data.storagePath.startsWith(`${userId}/`)) {
-    throw new Error("Not your file.");
-  }
+  if (!isOwnedPath(userId, data.storagePath)) throw new Error("Not your file.");
   await deletePdfObject(data.storagePath);
 }
 
@@ -91,12 +89,14 @@ export async function saveItem(data: {
   const title = data.title.trim();
   const content = data.content.trim();
   if (!title) throw new Error("Title is required.");
-  if (!content) throw new Error("Content is empty.");
+  // A scanned PDF has no text layer to extract, but the file itself is the
+  // content and reads perfectly well — only text-only items need text.
+  if (!content && !data.storagePath) throw new Error("Content is empty.");
 
   // A storage path arrives from the client, so it has to be re-checked
   // against the caller rather than trusted — otherwise an item could be
   // pointed at another user's uploaded file.
-  if (data.storagePath && !data.storagePath.startsWith(`${userId}/`)) {
+  if (data.storagePath && !isOwnedPath(userId, data.storagePath)) {
     throw new Error("Not your file.");
   }
 

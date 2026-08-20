@@ -109,23 +109,6 @@ mark.highlight[data-active="true"] {
   transform-origin: 0% 0%;
 }
 
-/* pdf.js emits a <br> after each line so that copied text keeps its line
- * breaks. Unlike the spans, those <br>s never get a left/top — absolutely
- * positioned with `auto` offsets, they all fall back to their static
- * position at the page's left edge, where each one contributes a line-tall
- * box to any selection crossing it. That painted a stack of stray marks down
- * the left margin of every multi-line selection.
- *
- * Only the painting is suppressed, because the element has to stay both
- * present and selectable: dropping it (display:none) or excluding it
- * (user-select:none) takes the line break out of copied text with it, and
- * the last word of each line then runs into the first word of the next
- * ("It exists tocheck that…"). Positioning can't move it either — a <br>
- * takes its box from the line break, not from `left`/`height`. */
-.textLayer br::selection {
-  background: transparent;
-}
-
 .textLayer > :not(.markedContent),
 .textLayer .markedContent span:not(.markedContent) {
   z-index: 1;

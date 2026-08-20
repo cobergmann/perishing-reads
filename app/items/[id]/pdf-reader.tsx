@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist/types/src/display/api";
-import { loadPdfJs, openPdfFromUrl } from "@/lib/pdf-client";
+import { joinLines, loadPdfJs, openPdfFromUrl } from "@/lib/pdf-client";
 
 // Pages are rasterised at this multiple of CSS pixels so text stays sharp on
 // HiDPI screens. Capped at 2 because the canvas backing store grows with the
@@ -24,6 +24,46 @@ type PageSlot = {
   rendered: boolean;
   rendering: boolean;
 };
+
+// pdf.js ends each typeset line with a <br> so that a plain browser copy
+// keeps the line breaks. This app doesn't want those breaks — a quote should
+// read as prose, not as someone else's column width — and the <br>s are
+// actively harmful in the DOM: they're absolutely positioned like the text
+// spans but never given a left/top, so every one of them sits at the page's
+// left edge, where it adds a line-tall box to any selection crossing it.
+// That painted a stack of stray marks down the left margin.
+//
+// The line break is recorded on the preceding span instead, which is all the
+// copy handler below needs, and the <br> itself is removed.
+function markLineEnds(textLayerEl: HTMLElement) {
+  for (const br of Array.from(textLayerEl.querySelectorAll("br"))) {
+    const line = br.previousElementSibling;
+    if (line instanceof HTMLElement) line.dataset.eol = "";
+    br.remove();
+  }
+}
+
+// Rebuilds a selection as prose, using the same line joining as the stored
+// text (lib/pdf-client.ts). Without this the browser serialises the text
+// layer itself, which hands the clipboard one <span> per typeset line —
+// complete with inline `left`/`top`/`transform` styles — so a pasted
+// paragraph arrives hard-wrapped mid-sentence.
+function selectionAsProse(range: Range): string {
+  const fragment = range.cloneContents();
+  const lines: string[] = [];
+  let current = "";
+
+  for (const span of Array.from(fragment.querySelectorAll("span"))) {
+    current += span.textContent ?? "";
+    if (span.hasAttribute("data-eol")) {
+      lines.push(current);
+      current = "";
+    }
+  }
+  if (current) lines.push(current);
+
+  return joinLines(lines);
+}
 
 export function PdfReader({ fileUrl }: { fileUrl: string }) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -79,6 +119,7 @@ export function PdfReader({ fileUrl }: { fileUrl: string }) {
           viewport,
         });
         await textLayer.render();
+        markLineEnds(textLayerEl);
 
         page.cleanup();
         slot.rendered = true;
@@ -182,6 +223,29 @@ export function PdfReader({ fileUrl }: { fileUrl: string }) {
       void doc?.destroy();
     };
   }, [fileUrl]);
+
+  useEffect(() => {
+    function handleCopy(event: ClipboardEvent) {
+      const container = containerRef.current;
+      const selection = window.getSelection();
+      if (!container || !selection || selection.isCollapsed) return;
+
+      const range = selection.getRangeAt(0);
+      if (!container.contains(range.commonAncestorContainer)) return;
+
+      const prose = selectionAsProse(range);
+      if (!prose) return;
+
+      // Plain text only, deliberately: the default HTML flavour of a text
+      // layer selection is a pile of absolutely positioned spans, which any
+      // rich text target then renders as broken lines.
+      event.clipboardData?.setData("text/plain", prose);
+      event.preventDefault();
+    }
+
+    document.addEventListener("copy", handleCopy);
+    return () => document.removeEventListener("copy", handleCopy);
+  }, []);
 
   return (
     <div>

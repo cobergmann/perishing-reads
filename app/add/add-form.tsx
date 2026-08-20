@@ -12,8 +12,6 @@ import {
   saveItem,
   type ExtractInput,
 } from "./actions";
-import { createClient } from "@/lib/supabase/client";
-import { PDF_BUCKET } from "@/lib/storage-shared";
 import {
   extractPdfMetadata,
   extractPdfText,
@@ -51,11 +49,11 @@ export function AddForm() {
   const [textTitle, setTextTitle] = useState("");
   const [pdfFile, setPdfFile] = useState<File | null>(null);
 
-  const [extracting, startExtracting] = useTransition();
   const [saving, startSaving] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  // PDFs are read and uploaded before the transition starts, and that part
-  // can take a while on a 25MB file — this says which step is running.
+  // Which step of "Continue" is running, or null when idle. A PDF goes
+  // through several (parse, then upload — the latter slow on a 25MB file),
+  // so the label says which rather than just that something is happening.
   const [status, setStatus] = useState<string | null>(null);
 
   const [review, setReview] = useState<{
@@ -100,23 +98,23 @@ export function AddForm() {
       }
 
       const meta = await extractPdfMetadata(doc);
-      const { text } = await extractPdfText(doc);
+      const text = await extractPdfText(doc);
       const pageCount = doc.numPages;
       await doc.destroy();
 
       setStatus("Uploading…");
-      const { path, token } = await createPdfUpload({
+      const { path, signedUrl } = await createPdfUpload({
         fileName: file.name,
         size: file.size,
       });
 
-      const supabase = createClient();
-      const { error: uploadError } = await supabase.storage
-        .from(PDF_BUCKET)
-        .uploadToSignedUrl(path, token, file, { contentType: "application/pdf" });
-
-      if (uploadError) {
-        throw new Error(`Upload failed: ${uploadError.message}`);
+      const upload = await fetch(signedUrl, {
+        method: "PUT",
+        body: file,
+        headers: { "content-type": "application/pdf" },
+      });
+      if (!upload.ok) {
+        throw new Error(`Upload failed (${upload.status}).`);
       }
 
       const fallbackTitle = file.name.replace(/\.pdf$/i, "") || "Untitled";
@@ -151,7 +149,8 @@ export function AddForm() {
       input = { method: "text", text, title: textTitle };
     }
 
-    startExtracting(async () => {
+    setStatus("Extracting…");
+    try {
       const result = await extractContent(input);
       if (!result.ok) {
         setError(result.error);
@@ -165,7 +164,9 @@ export function AddForm() {
         content: result.result.content,
         formatting: result.result.formatting,
       });
-    });
+    } finally {
+      setStatus(null);
+    }
   }
 
   function handleSave() {
@@ -386,10 +387,10 @@ export function AddForm() {
 
       <button
         onClick={handleExtract}
-        disabled={extracting || status !== null}
+        disabled={status !== null}
         className="border border-foreground bg-foreground px-4 py-2 text-sm text-background disabled:opacity-50"
       >
-        {status ?? (extracting ? "Extracting…" : "Continue")}
+        {status ?? "Continue"}
       </button>
     </div>
   );

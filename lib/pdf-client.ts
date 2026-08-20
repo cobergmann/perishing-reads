@@ -4,10 +4,6 @@ import type {
   TextItem,
 } from "pdfjs-dist/types/src/display/api";
 
-// pdf.js reaches for DOMMatrix/canvas at module scope, so it can only ever be
-// imported in the browser — hence the lazy dynamic import rather than a
-// top-level one. (Importing it on the server is exactly what broke the old
-// pdf-parse-based upload path.)
 const PDFJS_ASSETS = "/pdfjs";
 
 // pdf.js fetches these on demand rather than bundling them. standardFontDataUrl
@@ -23,6 +19,10 @@ const DOCUMENT_ASSET_PARAMS = {
   iccUrl: `${PDFJS_ASSETS}/iccs/`,
 };
 
+// pdf.js reaches for DOMMatrix/canvas at module scope, so it can only ever be
+// imported in the browser — hence the lazy dynamic import rather than a
+// top-level one. (Importing it on the server is exactly what broke the old
+// pdf-parse-based upload path.)
 let pdfjsPromise: Promise<typeof import("pdfjs-dist")> | null = null;
 
 export function loadPdfJs() {
@@ -51,13 +51,33 @@ export async function openPdfFromUrl(url: string): Promise<PDFDocumentProxy> {
   return pdfjs.getDocument({ ...DOCUMENT_ASSET_PARAMS, url }).promise;
 }
 
-export type PdfText = {
-  text: string;
-  // Offset of each page's first character within `text`. Highlights are
-  // stored as offsets into `text`, so this is what turns a stored offset
-  // back into "page N, character M" when painting.
-  pageStarts: number[];
-};
+// Turns the lines of a PDF back into prose.
+//
+// A PDF has no sentences, only typeset lines: text is broken wherever the
+// typesetter needed to break it, mid-sentence and mid-word. Those breaks are
+// presentation, not content — nobody quoting a paper wants it hard-wrapped at
+// someone else's column width — so they're joined back up here.
+//
+// Trailing hyphens are dropped rather than kept, since an end-of-line hyphen
+// in a justified document is nearly always one the typesetter inserted. The
+// exception is a real compound that happens to break at the hyphen, which
+// this turns into "wellknown"; that's the rarer error, and the less
+// recoverable alternative is leaving "microencap- sulation" in every quote.
+export function joinLines(lines: string[]): string {
+  let out = "";
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    if (!out) {
+      out = trimmed;
+    } else if (/\p{L}-$/u.test(out)) {
+      out = `${out.slice(0, -1)}${trimmed}`;
+    } else {
+      out += ` ${trimmed}`;
+    }
+  }
+  return out;
+}
 
 const PAGE_SEPARATOR = "\n\n";
 
@@ -67,42 +87,44 @@ const PAGE_SEPARATOR = "\n\n";
 // and highlight offsets index into it. The reader re-runs this same function
 // on the same file to line those offsets back up with the rendered text
 // layer, so the ONLY hard requirement is that it stays deterministic: same
-// bytes in, same string out. Any change to how pages are joined or items are
-// concatenated silently shifts every highlight saved before the change.
-export async function extractPdfText(doc: PDFDocumentProxy): Promise<PdfText> {
-  const pageTexts: string[] = [];
-
+// bytes in, same string out. Any change to how lines are joined silently
+// shifts every highlight saved before the change.
+//
+// Note this keeps no paragraph structure within a page — a text layer
+// doesn't record where paragraphs start, and recovering that from glyph
+// geometry is guesswork. Pages are the only boundary that's actually known.
+export async function extractPdfText(doc: PDFDocumentProxy): Promise<string> {
+  const pages: string[] = [];
   for (let pageNum = 1; pageNum <= doc.numPages; pageNum++) {
     const page = await doc.getPage(pageNum);
     try {
-      pageTexts.push(await extractPageText(page));
+      pages.push(joinLines(await extractPageLines(page)));
     } finally {
       page.cleanup();
     }
   }
-
-  const pageStarts: number[] = [];
-  let cursor = 0;
-  for (const pageText of pageTexts) {
-    pageStarts.push(cursor);
-    cursor += pageText.length + PAGE_SEPARATOR.length;
-  }
-
-  return { text: pageTexts.join(PAGE_SEPARATOR), pageStarts };
+  return pages.join(PAGE_SEPARATOR);
 }
 
-export async function extractPageText(page: PDFPageProxy): Promise<string> {
+async function extractPageLines(page: PDFPageProxy): Promise<string[]> {
   const content = await page.getTextContent();
-  let out = "";
+  const lines: string[] = [];
+  let current = "";
+
   for (const item of content.items) {
     // The items array mixes TextItem with TextMarkedContent (structure
     // markers carrying no text at all).
     if (!("str" in item)) continue;
     const textItem = item as TextItem;
-    out += textItem.str;
-    if (textItem.hasEOL) out += "\n";
+    current += textItem.str;
+    if (textItem.hasEOL) {
+      lines.push(current);
+      current = "";
+    }
   }
-  return out;
+  if (current) lines.push(current);
+
+  return lines;
 }
 
 export type PdfMetadata = { title: string | null; author: string | null };
