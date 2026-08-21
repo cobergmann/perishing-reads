@@ -1,7 +1,9 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import type { SourceType } from "@prisma/client";
 import { ItemActionsMenu } from "@/app/components/item-actions-menu";
+import { SkeletonBlock, SkeletonRows } from "@/app/components/skeleton";
 import { requireUserId } from "@/lib/supabase/dal";
 
 const SOURCE_LABELS: Record<SourceType, string> = {
@@ -15,9 +17,53 @@ const SOURCE_LABELS: Record<SourceType, string> = {
 
 const SOURCE_VALUES = Object.keys(SOURCE_LABELS) as SourceType[];
 
-export default async function LibraryPage(props: PageProps<"/">) {
+// The heading and the Add link know nothing about the user, so they render
+// into the static shell. Reading searchParams or hitting the database up here
+// would make the whole page dynamic and there'd be nothing left to paint
+// early — hence the split into <LibraryContent>.
+export default function LibraryPage(props: PageProps<"/">) {
+  return (
+    <div className="space-y-8">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-reading">Library</h1>
+          <p className="mt-1 text-sm text-muted">
+            Everything you&rsquo;ve brought in to read.
+          </p>
+        </div>
+        <Link
+          href="/add"
+          className="shrink-0 border border-border-strong px-3 py-1 text-sm text-foreground hover:bg-foreground hover:text-background transition-colors"
+        >
+          + Add
+        </Link>
+      </div>
+
+      <Suspense fallback={<LibrarySkeleton />}>
+        <LibraryContent searchParams={props.searchParams} />
+      </Suspense>
+    </div>
+  );
+}
+
+function LibrarySkeleton() {
+  return (
+    <div className="space-y-8">
+      <div className="animate-pulse border-b border-border pb-6">
+        <SkeletonBlock className="h-9 w-full" />
+      </div>
+      <SkeletonRows />
+    </div>
+  );
+}
+
+async function LibraryContent({
+  searchParams,
+}: {
+  searchParams: PageProps<"/">["searchParams"];
+}) {
   const userId = await requireUserId();
-  const sp = await props.searchParams;
+  const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q.trim() : "";
   const source = typeof sp.source === "string" ? sp.source : "";
   const author = typeof sp.author === "string" ? sp.author : "";
@@ -45,21 +91,6 @@ export default async function LibraryPage(props: PageProps<"/">) {
 
   return (
     <div className="space-y-8">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-reading">Library</h1>
-          <p className="mt-1 text-sm text-muted">
-            Everything you&rsquo;ve brought in to read.
-          </p>
-        </div>
-        <Link
-          href="/add"
-          className="shrink-0 border border-border-strong px-3 py-1 text-sm text-foreground hover:bg-foreground hover:text-background transition-colors"
-        >
-          + Add
-        </Link>
-      </div>
-
       <form
         method="get"
         className="flex flex-wrap items-center gap-3 border-b border-border pb-6 text-sm"

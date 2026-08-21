@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { prisma } from "@/lib/prisma";
 
 export async function isUsernameAvailable(
@@ -12,8 +13,20 @@ export async function isUsernameAvailable(
   return existing.id === excludeUserId;
 }
 
-export async function getProfile(userId: string) {
+// Cached per render pass so a layout and a page can both ask for the profile
+// without paying for two round trips to the database.
+export const getProfile = cache(async (userId: string) => {
   return prisma.profile.findUnique({ where: { id: userId } });
+});
+
+// proxy.ts only ever asks "has this user onboarded yet?", so it selects one
+// column instead of dragging the whole row across the wire on every request.
+export async function profileExists(userId: string): Promise<boolean> {
+  const profile = await prisma.profile.findUnique({
+    where: { id: userId },
+    select: { id: true },
+  });
+  return profile !== null;
 }
 
 export async function createProfile(params: {

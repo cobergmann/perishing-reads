@@ -1,11 +1,11 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { signInWithPassword, signInWithGoogle } from "@/app/auth/actions";
 
-export default async function LoginPage(props: PageProps<"/login">) {
-  const sp = await props.searchParams;
-  const error = typeof sp.error === "string" ? sp.error : "";
-  const message = typeof sp.message === "string" ? sp.message : "";
-
+// Awaiting searchParams at the top would make the entire sign-in form
+// dynamic for the sake of a banner that is usually absent. Only <Notices>
+// reads them, so the form itself renders into the static shell.
+export default function LoginPage(props: PageProps<"/login">) {
   return (
     <div className="mx-auto max-w-sm space-y-8">
       <div>
@@ -13,14 +13,9 @@ export default async function LoginPage(props: PageProps<"/login">) {
         <p className="mt-1 text-sm text-muted">Welcome back to Perishing Reads.</p>
       </div>
 
-      {error && (
-        <p className="border border-danger bg-danger-bg px-3 py-2 text-sm text-danger">
-          {error}
-        </p>
-      )}
-      {message && (
-        <p className="border border-border-strong px-3 py-2 text-sm text-muted">{message}</p>
-      )}
+      <Suspense fallback={null}>
+        <Notices searchParams={props.searchParams} />
+      </Suspense>
 
       <form action={signInWithPassword} className="space-y-4">
         <div>
@@ -78,5 +73,28 @@ export default async function LoginPage(props: PageProps<"/login">) {
         .
       </p>
     </div>
+  );
+}
+
+async function Notices({
+  searchParams,
+}: {
+  searchParams: PageProps<"/login">["searchParams"];
+}) {
+  const sp = await searchParams;
+  const error = typeof sp.error === "string" ? sp.error : "";
+  const message = typeof sp.message === "string" ? sp.message : "";
+
+  return (
+    <>
+      {error && (
+        <p className="border border-danger bg-danger-bg px-3 py-2 text-sm text-danger">
+          {error}
+        </p>
+      )}
+      {message && (
+        <p className="border border-border-strong px-3 py-2 text-sm text-muted">{message}</p>
+      )}
+    </>
   );
 }

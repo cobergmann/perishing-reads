@@ -11,6 +11,11 @@ function splitName(value: string): [string, string] {
   return [parts[0], parts.slice(1).join(" ")];
 }
 
+// Left deliberately blocking, unlike the other routes. Both redirects below
+// have to resolve before any HTML goes out: once a Suspense boundary has
+// flushed the shell the response is committed to 200, and redirect() can
+// only be honoured as a client-side hop after paint. A one-time page is
+// worth a slower first paint to keep the redirect a real 307.
 export default async function OnboardingPage(props: PageProps<"/onboarding">) {
   const sp = await props.searchParams;
   const error = typeof sp.error === "string" ? sp.error : "";
