@@ -25,6 +25,21 @@ export async function createHighlight(data: {
     throw new Error("Invalid selection.");
   }
 
+  // Highlighting the same span twice makes the same highlight, not a second
+  // one. Two identical rows are indistinguishable in the highlights list and
+  // share a single <mark> in the reader, so the passage would have to be
+  // deleted twice to be rid of it — with the first delete looking like it
+  // did nothing. Hand back the one that is already there instead.
+  const duplicate = await prisma.highlight.findFirst({
+    where: {
+      itemId: data.itemId,
+      startOffset: data.startOffset,
+      endOffset: data.endOffset,
+    },
+    select: { id: true },
+  });
+  if (duplicate) return { id: duplicate.id, existing: true };
+
   const created = await prisma.highlight.create({
     data: {
       itemId: data.itemId,
@@ -40,7 +55,7 @@ export async function createHighlight(data: {
   revalidatePath("/highlights");
   revalidatePath("/");
 
-  return { id: created.id };
+  return { id: created.id, existing: false };
 }
 
 export async function updateHighlightNote(data: {
