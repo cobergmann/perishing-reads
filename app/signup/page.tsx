@@ -1,11 +1,11 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { checkUsernameAvailable, signUpWithPassword, signInWithGoogle } from "@/app/auth/actions";
 import { UsernameField } from "./username-field";
 
-export default async function SignupPage(props: PageProps<"/signup">) {
-  const sp = await props.searchParams;
-  const error = typeof sp.error === "string" ? sp.error : "";
-
+// Same reasoning as the sign-in page: only the error banner needs
+// searchParams, so it is the only thing behind a boundary.
+export default function SignupPage(props: PageProps<"/signup">) {
   return (
     <div className="mx-auto max-w-sm space-y-8">
       <div>
@@ -15,11 +15,9 @@ export default async function SignupPage(props: PageProps<"/signup">) {
         </p>
       </div>
 
-      {error && (
-        <p className="border border-danger bg-danger-bg px-3 py-2 text-sm text-danger">
-          {error}
-        </p>
-      )}
+      <Suspense fallback={null}>
+        <Notices searchParams={props.searchParams} />
+      </Suspense>
 
       <form action={signUpWithPassword} className="space-y-4">
         <div className="flex gap-4">
@@ -105,5 +103,22 @@ export default async function SignupPage(props: PageProps<"/signup">) {
         .
       </p>
     </div>
+  );
+}
+
+async function Notices({
+  searchParams,
+}: {
+  searchParams: PageProps<"/signup">["searchParams"];
+}) {
+  const sp = await searchParams;
+  const error = typeof sp.error === "string" ? sp.error : "";
+
+  if (!error) return null;
+
+  return (
+    <p className="border border-danger bg-danger-bg px-3 py-2 text-sm text-danger">
+      {error}
+    </p>
   );
 }

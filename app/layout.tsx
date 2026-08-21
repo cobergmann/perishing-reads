@@ -1,10 +1,9 @@
+import { Suspense } from "react";
 import type { Metadata, Viewport } from "next";
 import { Inter, Source_Serif_4 } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
-import { Nav } from "./components/nav";
-import { createClient } from "@/lib/supabase/server";
-import { getProfile } from "@/lib/profile";
+import { Nav, NavUser, NavUserFallback } from "./components/nav";
 import "./globals.css";
 
 const inter = Inter({
@@ -36,24 +35,23 @@ export const viewport: Viewport = {
   interactiveWidget: "resizes-content",
 };
 
-export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims();
-  const claims = data?.claims;
-  const profile = claims?.sub ? await getProfile(claims.sub) : null;
-
+// Deliberately not async. Nothing here may await: React cannot emit <html>
+// and <head> until the root layout returns, so an await at this level keeps
+// the stylesheet and script tags out of the first chunk and the browser
+// discovers them only once the server has finished the entire render. Every
+// piece of per-user data now hangs off a Suspense boundary further down.
+export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
       className={`${inter.variable} ${sourceSerif.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
-        <Nav
-          email={claims?.email ?? null}
-          username={profile?.username ?? null}
-          firstName={profile?.firstName ?? null}
-          lastName={profile?.lastName ?? null}
-        />
+        <Nav>
+          <Suspense fallback={<NavUserFallback />}>
+            <NavUser />
+          </Suspense>
+        </Nav>
         <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-10">
           {children}
         </main>

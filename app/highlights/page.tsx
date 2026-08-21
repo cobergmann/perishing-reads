@@ -1,10 +1,46 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
+import { SkeletonBlock, SkeletonRows } from "@/app/components/skeleton";
 import { requireUserId } from "@/lib/supabase/dal";
 
-export default async function HighlightsPage(props: PageProps<"/highlights">) {
+// Same shape as the library page: the heading is static and paints with the
+// shell, the search form and results wait on the database behind a boundary.
+export default function HighlightsPage(props: PageProps<"/highlights">) {
+  return (
+    <div className="space-y-8">
+      <div>
+        <h1 className="text-2xl font-reading">All Highlights</h1>
+        <p className="mt-1 text-sm text-muted">
+          Everything you&rsquo;ve highlighted, across everything you&rsquo;ve read.
+        </p>
+      </div>
+
+      <Suspense fallback={<HighlightsSkeleton />}>
+        <HighlightsContent searchParams={props.searchParams} />
+      </Suspense>
+    </div>
+  );
+}
+
+function HighlightsSkeleton() {
+  return (
+    <div className="space-y-8">
+      <div className="animate-pulse border-b border-border pb-6">
+        <SkeletonBlock className="h-9 w-full" />
+      </div>
+      <SkeletonRows rows={4} />
+    </div>
+  );
+}
+
+async function HighlightsContent({
+  searchParams,
+}: {
+  searchParams: PageProps<"/highlights">["searchParams"];
+}) {
   const userId = await requireUserId();
-  const sp = await props.searchParams;
+  const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q.trim() : "";
 
   const highlights = await prisma.highlight.findMany({
@@ -25,13 +61,6 @@ export default async function HighlightsPage(props: PageProps<"/highlights">) {
 
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-reading">All Highlights</h1>
-        <p className="mt-1 text-sm text-muted">
-          Everything you&rsquo;ve highlighted, across everything you&rsquo;ve read.
-        </p>
-      </div>
-
       <form
         method="get"
         className="flex items-center gap-3 border-b border-border pb-6"

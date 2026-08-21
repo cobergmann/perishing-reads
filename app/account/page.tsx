@@ -1,18 +1,11 @@
-import { createClient } from "@/lib/supabase/server";
-import { requireUserId } from "@/lib/supabase/dal";
+import { Suspense } from "react";
+import { getClaims, requireUserId } from "@/lib/supabase/dal";
 import { getProfile } from "@/lib/profile";
+import { SkeletonBlock } from "@/app/components/skeleton";
 import { UsernameField } from "@/app/signup/username-field";
 import { checkUsernameAvailableForAccount, updateAccount } from "./actions";
 
-export default async function AccountPage(props: PageProps<"/account">) {
-  const sp = await props.searchParams;
-  const error = typeof sp.error === "string" ? sp.error : "";
-  const success = sp.success === "1";
-
-  const userId = await requireUserId();
-  const [supabase, profile] = await Promise.all([createClient(), getProfile(userId)]);
-  const { data } = await supabase.auth.getClaims();
-
+export default function AccountPage(props: PageProps<"/account">) {
   return (
     <div className="mx-auto max-w-sm space-y-8">
       <div>
@@ -20,6 +13,43 @@ export default async function AccountPage(props: PageProps<"/account">) {
         <p className="mt-1 text-sm text-muted">Your account details.</p>
       </div>
 
+      <Suspense fallback={<AccountSkeleton />}>
+        <AccountForm searchParams={props.searchParams} />
+      </Suspense>
+    </div>
+  );
+}
+
+function AccountSkeleton() {
+  return (
+    <div className="animate-pulse space-y-6" aria-hidden>
+      <div className="flex gap-4">
+        <SkeletonBlock className="h-16 flex-1" />
+        <SkeletonBlock className="h-16 flex-1" />
+      </div>
+      <SkeletonBlock className="h-16 w-full" />
+      <SkeletonBlock className="h-16 w-full" />
+      <SkeletonBlock className="h-10 w-full" />
+    </div>
+  );
+}
+
+async function AccountForm({
+  searchParams,
+}: {
+  searchParams: PageProps<"/account">["searchParams"];
+}) {
+  const sp = await searchParams;
+  const error = typeof sp.error === "string" ? sp.error : "";
+  const success = sp.success === "1";
+
+  const userId = await requireUserId();
+  // getClaims() is already resolved by the nav above, so this is free — and
+  // the profile read is the same cached call the nav made.
+  const [claims, profile] = await Promise.all([getClaims(), getProfile(userId)]);
+
+  return (
+    <>
       {error && (
         <p className="border border-danger bg-danger-bg px-3 py-2 text-sm text-danger">
           {error}
@@ -66,7 +96,7 @@ export default async function AccountPage(props: PageProps<"/account">) {
         />
         <div>
           <p className="block text-sm text-muted">Email</p>
-          <p className="mt-1 px-3 py-2 text-sm text-muted">{data?.claims?.email ?? "—"}</p>
+          <p className="mt-1 px-3 py-2 text-sm text-muted">{claims?.email ?? "—"}</p>
         </div>
         <button
           type="submit"
@@ -75,6 +105,6 @@ export default async function AccountPage(props: PageProps<"/account">) {
           Save changes
         </button>
       </form>
-    </div>
+    </>
   );
 }
