@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { revealHighlight, targetHighlightId } from "@/lib/highlight-anchor";
 import {
   useHighlightPopover,
   type HighlightInfo,
@@ -157,6 +158,30 @@ export function Reader({
       });
     },
   });
+
+  // Arriving from the All Highlights page, the URL names a highlight to jump
+  // to. The browser's own fragment scrolling only covers a full page load,
+  // and even there it stops the highlight's top edge under the sticky
+  // header — a client-side <Link> navigation does no scrolling at all,
+  // which left the reader at the top of the article with nothing to say
+  // where the highlight was. Doing it here covers both, and can centre the
+  // passage rather than tucking it under the header.
+  //
+  // Mount and hashchange only: a router.refresh() after saving a highlight
+  // must not drag the reader back to whatever the URL still points at.
+  useEffect(() => {
+    function jumpToTarget() {
+      const highlightId = targetHighlightId();
+      if (!highlightId) return;
+      const marks = containerRef.current?.querySelectorAll<HTMLElement>(
+        `mark[data-highlight-ids~="${CSS.escape(highlightId)}"]`,
+      );
+      if (marks?.length) revealHighlight(Array.from(marks));
+    }
+    jumpToTarget();
+    window.addEventListener("hashchange", jumpToTarget);
+    return () => window.removeEventListener("hashchange", jumpToTarget);
+  }, []);
 
   // The saving-highlight rects applied on release are what make a
   // just-created highlight appear instantly. They have to survive past the

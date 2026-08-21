@@ -3,6 +3,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { SkeletonBlock, SkeletonRows } from "@/app/components/skeleton";
 import { requireUserId } from "@/lib/supabase/dal";
+import { highlightHref } from "@/lib/highlight-anchor";
 
 // Same shape as the library page: the heading is static and paints with the
 // shell, the search form and results wait on the database behind a boundary.
@@ -96,20 +97,22 @@ async function HighlightsContent({
         <ul className="space-y-8">
           {highlights.map((h) => (
             <li key={h.id} className="border-b border-border pb-8">
-              <blockquote className="font-reading text-lg leading-relaxed">
-                &ldquo;{h.text}&rdquo;
-              </blockquote>
-              {h.note && (
-                <p className="mt-3 text-sm text-muted italic">{h.note}</p>
-              )}
-              <p className="mt-3 text-xs tracking-wide text-muted uppercase">
-                <Link
-                  href={`/items/${h.item.id}#highlight-${h.id}`}
-                  className="underline underline-offset-2"
-                >
-                  {h.item.title}
-                </Link>
-              </p>
+              {/* The whole entry is the link, not just the title: the quote
+                  is what the reader is looking at, so it is what they reach
+                  for to get back to where it came from. */}
+              <Link href={highlightHref(h.item.id, h.id)} className="group block">
+                <blockquote className="font-reading text-lg leading-relaxed">
+                  &ldquo;{h.text}&rdquo;
+                </blockquote>
+                {h.note && (
+                  <p className="mt-3 text-sm text-muted italic">{h.note}</p>
+                )}
+                <p className="mt-3 text-xs tracking-wide text-muted uppercase transition-colors group-hover:text-foreground">
+                  <span className="underline underline-offset-2">
+                    {h.item.title}
+                  </span>
+                </p>
+              </Link>
             </li>
           ))}
         </ul>

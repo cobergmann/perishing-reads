@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { Highlight } from "@prisma/client";
 import type { Block, BlockType, Formatting, InlineSpan } from "./formatting";
 import { ArticleImage } from "@/app/items/[id]/article-image";
+import { highlightAnchorId } from "./highlight-anchor";
 
 const IMAGE_PATTERN = /^!\[([^\]]*)\]\((.+)\)$/;
 
@@ -129,7 +130,7 @@ function renderSegment(seg: FinalSegment, key: number, anchoredHighlightIds: Set
     return (
       <mark
         key={key}
-        id={anchorId ? `highlight-${anchorId}` : undefined}
+        id={anchorId ? highlightAnchorId(anchorId) : undefined}
         className="highlight"
         // The narrowest highlight is what a tap acts on; the full list is
         // what lets the reader tell that a run is still covered by another

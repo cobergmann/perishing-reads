@@ -46,6 +46,13 @@
   }
 }
 
+/* The header is sticky, so anything scrolled to by fragment or by
+ * scrollIntoView would otherwise come to rest underneath it. The nav row
+ * measures 65px; the rest is breathing room. */
+html {
+  scroll-padding-top: 5rem;
+}
+
 body {
   background: var(--background);
   color: var(--foreground);
@@ -69,6 +76,32 @@ mark.highlight {
 mark.highlight:hover,
 mark.highlight[data-active="true"] {
   background: var(--highlight-bg-active);
+}
+
+/* A highlight arrived at from the All Highlights page. The scroll alone puts
+ * it on screen but says nothing about which of the passages now in view is
+ * the one that was clicked, so it pulses for a moment. */
+@keyframes highlight-flash {
+  0%,
+  100% {
+    background: var(--highlight-bg);
+  }
+  50% {
+    background: var(--highlight-bg-active);
+  }
+}
+
+mark.highlight[data-highlight-flash],
+.pdf-highlight[data-highlight-flash] {
+  animation: highlight-flash 0.7s ease-in-out 2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  mark.highlight[data-highlight-flash],
+  .pdf-highlight[data-highlight-flash] {
+    animation: none;
+    background: var(--highlight-bg-active);
+  }
 }
 
 /* pdf.js text layer.
