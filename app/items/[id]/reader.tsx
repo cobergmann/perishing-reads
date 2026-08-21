@@ -133,10 +133,24 @@ export function Reader({
       // are owned by React (rendered server-side into `children`), so ripping
       // one out with replaceWith/removeChild here would desync the DOM from
       // React's fiber tree and crash on the next reconciliation.
+      //
+      // A mark can be covered by more than one highlight (the same words
+      // highlighted twice, or a phrase inside a highlighted sentence), and
+      // one of those going away doesn't unhighlight the text — the rest of
+      // them still hold it. Such a mark keeps its colour and just re-points
+      // at whichever highlight is now the narrowest one covering it.
       const marks = containerRef.current?.querySelectorAll<HTMLElement>(
-        `mark[data-highlight-id="${CSS.escape(highlightId)}"]`,
+        `mark[data-highlight-ids~="${CSS.escape(highlightId)}"]`,
       );
       marks?.forEach((mark) => {
+        const remaining = (mark.dataset.highlightIds ?? "")
+          .split(" ")
+          .filter((id) => id && id !== highlightId);
+        mark.dataset.highlightIds = remaining.join(" ");
+        if (remaining.length > 0) {
+          mark.dataset.highlightId = remaining[0];
+          return;
+        }
         mark.style.background = "transparent";
         mark.style.cursor = "default";
         mark.removeAttribute("data-highlight-id");

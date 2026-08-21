@@ -9,7 +9,7 @@ type FinalSegment = {
   start: number;
   end: number;
   text: string;
-  highlightId?: string;
+  highlightIds?: string[];
   bold?: boolean;
   italic?: boolean;
   href?: string;
@@ -20,10 +20,17 @@ function clamp(n: number, min: number, max: number) {
 }
 
 // Splits a paragraph's text into the smallest set of runs across which both
-// the active highlight and the active formatting marks (bold/italic/link)
+// the active highlights and the active formatting marks (bold/italic/link)
 // stay constant — highlight ranges and formatting spans are independent
 // range lists over the same offset space, so a run boundary can come from
 // either.
+//
+// Highlight ranges can also overlap one another: the same words highlighted
+// twice, or a phrase highlighted inside an already-highlighted sentence. A
+// run therefore records *every* highlight covering it rather than the first
+// one to claim it. Letting one highlight swallow the others would leave rows
+// in the database with nothing drawn for them, and deleting the one that was
+// drawn would make a swallowed one reappear on the next load.
 function buildSegments(
   paraText: string,
   paraStart: number,
@@ -32,24 +39,14 @@ function buildSegments(
 ): FinalSegment[] {
   const paraEnd = paraStart + paraText.length;
 
-  const overlappingHighlights = highlights
+  const localHighlights = highlights
     .filter((h) => h.startOffset < paraEnd && h.endOffset > paraStart)
     .map((h) => ({
       id: h.id,
       localStart: clamp(h.startOffset - paraStart, 0, paraText.length),
       localEnd: clamp(h.endOffset - paraStart, 0, paraText.length),
     }))
-    .sort((a, b) => a.localStart - b.localStart);
-
-  const baseSegments: { start: number; end: number; highlightId?: string }[] = [];
-  let cursor = 0;
-  for (const h of overlappingHighlights) {
-    if (h.localStart < cursor) continue;
-    if (h.localStart > cursor) baseSegments.push({ start: cursor, end: h.localStart });
-    baseSegments.push({ start: h.localStart, end: h.localEnd, highlightId: h.id });
-    cursor = h.localEnd;
-  }
-  if (cursor < paraText.length) baseSegments.push({ start: cursor, end: paraText.length });
+    .filter((h) => h.localStart < h.localEnd);
 
   const localSpans = spans
     .filter((s) => s.start < paraEnd && s.end > paraStart)
@@ -61,9 +58,9 @@ function buildSegments(
     }));
 
   const boundaries = new Set<number>([0, paraText.length]);
-  baseSegments.forEach((s) => {
-    boundaries.add(s.start);
-    boundaries.add(s.end);
+  localHighlights.forEach((h) => {
+    boundaries.add(h.localStart);
+    boundaries.add(h.localEnd);
   });
   localSpans.forEach((s) => {
     boundaries.add(s.localStart);
@@ -78,7 +75,13 @@ function buildSegments(
     if (b <= a) continue;
     const text = paraText.slice(a, b);
     if (!text) continue;
-    const base = baseSegments.find((s) => s.start <= a && s.end >= b);
+    // Every endpoint of every highlight is a run boundary, so a highlight
+    // covers all of a run or none of it — never part.
+    const covering = localHighlights
+      .filter((h) => h.localStart <= a && h.localEnd >= b)
+      // Narrowest first: it is the most specific highlight the reader can
+      // mean when they tap this run, so it is the one the popover acts on.
+      .sort((x, y) => x.localEnd - x.localStart - (y.localEnd - y.localStart));
     const bold = localSpans.some((s) => s.type === "bold" && s.localStart <= a && s.localEnd >= b);
     const italic = localSpans.some(
       (s) => s.type === "italic" && s.localStart <= a && s.localEnd >= b,
@@ -88,7 +91,7 @@ function buildSegments(
       start: a,
       end: b,
       text,
-      highlightId: base?.highlightId,
+      highlightIds: covering.length > 0 ? covering.map((h) => h.id) : undefined,
       bold,
       italic,
       href: link?.href,
@@ -113,19 +116,26 @@ function renderSegment(seg: FinalSegment, key: number, anchoredHighlightIds: Set
       </a>
     );
   }
-  if (seg.highlightId) {
-    // A single highlight can now split into multiple <mark>s where it
-    // crosses a formatting boundary (e.g. plain text into a <strong> run) —
-    // the anchor id (used by the highlights page's jump-to-highlight link)
-    // must stay unique, so only the first mark for a given highlight gets it.
-    const isFirst = !anchoredHighlightIds.has(seg.highlightId);
-    if (isFirst) anchoredHighlightIds.add(seg.highlightId);
+  if (seg.highlightIds && seg.highlightIds.length > 0) {
+    const highlightIds = seg.highlightIds;
+    // A single highlight can split into multiple <mark>s — where it crosses
+    // a formatting boundary (e.g. plain text into a <strong> run), and where
+    // another highlight starts or ends inside it. The anchor id (used by the
+    // highlights page's jump-to-highlight link) must stay unique, so it goes
+    // on the first mark carrying a given highlight and nowhere else; a run
+    // covered by several highlights anchors whichever is still unanchored.
+    const anchorId = highlightIds.find((id) => !anchoredHighlightIds.has(id));
+    if (anchorId) anchoredHighlightIds.add(anchorId);
     return (
       <mark
         key={key}
-        id={isFirst ? `highlight-${seg.highlightId}` : undefined}
+        id={anchorId ? `highlight-${anchorId}` : undefined}
         className="highlight"
-        data-highlight-id={seg.highlightId}
+        // The narrowest highlight is what a tap acts on; the full list is
+        // what lets the reader tell that a run is still covered by another
+        // highlight after one of them is deleted.
+        data-highlight-id={highlightIds[0]}
+        data-highlight-ids={highlightIds.join(" ")}
       >
         {inner}
       </mark>

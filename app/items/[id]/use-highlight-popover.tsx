@@ -130,11 +130,17 @@ export function useHighlightPopover({
           endOffset,
           note: null,
         });
-        setPopover((p) =>
-          p && p.kind === "new" && p.text === text
-            ? { ...p, highlightId: created.id }
-            : p,
-        );
+        setPopover((p) => {
+          if (!p || p.kind !== "new" || p.text !== text) return p;
+          // The selection turned out to match a highlight that already
+          // exists, so nothing was created — offering Undo here would delete
+          // a highlight (and any note on it) the reader made earlier. Show
+          // the toolbar for the existing one instead.
+          if (created.existing) {
+            return { kind: "existing", highlightId: created.id, text, anchor };
+          }
+          return { ...p, highlightId: created.id };
+        });
       } finally {
         router.refresh();
       }
