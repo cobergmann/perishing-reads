@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import { targetHighlightId } from "@/lib/highlight-anchor";
 import { resetProgress, updateProgress } from "./actions";
 
 const HIDDEN_KEY = "reading-progress-hidden";
@@ -135,9 +136,22 @@ export function ProgressTracker({
       restoreRafId = requestAnimationFrame(tick);
     }
 
+    // A URL naming a highlight is a request to go to that passage, which
+    // beats resuming where reading left off. The reader has already scrolled
+    // there by now, so the `scrollY < 2` guard below would usually decline
+    // anyway — but not for a highlight near the very top of the article,
+    // which is exactly the case where the restore would have yanked the
+    // reader away from what they clicked.
+    const jumpingToHighlight = targetHighlightId() !== null;
+
     waitForStableHeight(() => {
       const { maxScroll } = measure();
-      if (maxScroll > 0 && initialProgress > 0 && window.scrollY < 2) {
+      if (
+        maxScroll > 0 &&
+        initialProgress > 0 &&
+        window.scrollY < 2 &&
+        !jumpingToHighlight
+      ) {
         window.scrollTo({ top: (initialProgress / 100) * maxScroll });
       }
       measure();

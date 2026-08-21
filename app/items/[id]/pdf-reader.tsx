@@ -8,6 +8,7 @@ import {
   openPdfFromUrl,
 } from "@/lib/pdf-client";
 import { assemblePage, joinPages, type TextPiece } from "@/lib/pdf-text";
+import { revealHighlight, targetHighlightId } from "@/lib/highlight-anchor";
 import {
   buildPageTextMap,
   offsetAtPoint,
@@ -119,6 +120,12 @@ export function PdfReader({
   // step by the effect below rather than during render.
   const highlightsRef = useRef(highlights);
   const pendingHighlightRef = useRef<PdfHighlight | null>(null);
+  // The highlight the URL asked for, until it has been put on screen. A PDF
+  // has no anchor for the browser to scroll to — the pages are canvases and
+  // the highlights are boxes drawn over them, neither of which exists until
+  // the page in question has been rasterised — so the jump is done by hand
+  // once the geometry is there.
+  const jumpTargetRef = useRef<string | null>(null);
 
   const [error, setError] = useState<string | null>(null);
   const [pageCount, setPageCount] = useState<number | null>(null);
@@ -183,7 +190,91 @@ export function PdfReader({
         slot.highlightLayer.appendChild(mark);
       }
     }
+
+    // This page may be the one carrying the highlight the URL asked for, in
+    // which case its boxes have just come into existence and the reader can
+    // finally be taken to it.
+    const jumpTarget = jumpTargetRef.current;
+    if (jumpTarget) {
+      const marks = slot.highlightLayer.querySelectorAll<HTMLElement>(
+        `[data-highlight-id="${CSS.escape(jumpTarget)}"]`,
+      );
+      if (marks.length > 0) {
+        jumpTargetRef.current = null;
+        revealHighlight(Array.from(marks));
+      }
+    }
   }, []);
+
+  // Which page a highlight starts on, from the running total of page text
+  // lengths that offsets are stored against.
+  const pageOfOffset = useCallback((offset: number) => {
+    const pageStarts = pageStartsRef.current;
+    if (!pageStarts) return null;
+    for (let i = pageStarts.length - 1; i >= 0; i--) {
+      if (pageStarts[i] <= offset) return i + 1;
+    }
+    return null;
+  }, []);
+
+  // Takes the reader to the highlight the URL asked for.
+  //
+  // If its page is already drawn there are boxes to scroll to and this
+  // finishes the job outright — which is what happens when the reader is
+  // already in this PDF and comes back to it via a second highlight. If it
+  // isn't, the page's placeholder is scrolled to instead: the placeholders
+  // are laid out at their true size from the start, so that lands in the
+  // right place long before anything has been rasterised, and it puts the
+  // page in front of the intersection observer. paintPage then refines the
+  // scroll onto the highlight itself once that page's boxes appear.
+  const goToTarget = useCallback(() => {
+    const jumpTarget = jumpTargetRef.current;
+    if (!jumpTarget) return;
+
+    const painted: HTMLElement[] = [];
+    for (const slot of slotsRef.current.values()) {
+      const marks = slot.highlightLayer?.querySelectorAll<HTMLElement>(
+        `[data-highlight-id="${CSS.escape(jumpTarget)}"]`,
+      );
+      if (marks) painted.push(...marks);
+    }
+    if (painted.length > 0) {
+      jumpTargetRef.current = null;
+      revealHighlight(painted);
+      return;
+    }
+
+    const highlight = highlightsRef.current.find((h) => h.id === jumpTarget);
+    if (!highlight) return;
+    const pageNum = pageOfOffset(highlight.startOffset);
+    if (pageNum === null) return;
+    slotsRef.current.get(pageNum)?.el.scrollIntoView({ block: "start" });
+  }, [pageOfOffset]);
+
+  // Declared ahead of the render effect so the target is known before the
+  // document starts loading. A pending jump is dropped the moment the reader
+  // does anything themselves — a page finishing its render half a minute
+  // later must not yank them away from wherever they have got to.
+  useEffect(() => {
+    function readTarget() {
+      jumpTargetRef.current = targetHighlightId();
+      goToTarget();
+    }
+    function abandonJump() {
+      jumpTargetRef.current = null;
+    }
+    readTarget();
+    window.addEventListener("hashchange", readTarget);
+    for (const event of ["wheel", "touchstart", "keydown"] as const) {
+      window.addEventListener(event, abandonJump, { passive: true });
+    }
+    return () => {
+      window.removeEventListener("hashchange", readTarget);
+      for (const event of ["wheel", "touchstart", "keydown"] as const) {
+        window.removeEventListener(event, abandonJump);
+      }
+    };
+  }, [goToTarget]);
 
   useEffect(() => {
     let cancelled = false;
@@ -364,6 +455,9 @@ export function PdfReader({
         } else {
           setTextReady(true);
           for (const pageNum of slots.keys()) paintPage(pageNum);
+          // Offsets only became page numbers just now, so this is the first
+          // moment a jump can be aimed anywhere.
+          goToTarget();
         }
       } catch (e) {
         if (!cancelled) {
@@ -382,7 +476,7 @@ export function PdfReader({
       for (const pageNum of slots.keys()) releasePage(pageNum);
       void doc?.destroy();
     };
-  }, [documentUrl, contentLength, paintPage]);
+  }, [documentUrl, contentLength, paintPage, goToTarget]);
 
   // Repaint when the highlight list changes (a save or delete landing via
   // router.refresh()).
