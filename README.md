@@ -1,95 +1,198 @@
 # Perishing Reads
 
 A central, Kindle-inspired place to read and highlight — for anything you'd
-otherwise read scattered across Substack, X, PDFs, or one-off articles.
-Content is brought into the app (via URL, pasted HTML, PDF upload, or pasted
-text) and read there, so highlighting stays as effortless as it is on a
-Kindle: select text, add an optional note, done.
+otherwise read scattered across Substack, blogs, papers, or one-off articles.
+Content is brought into the app and read there, so highlighting stays as
+effortless as it is on a Kindle: select text, add an optional note, done.
+
+Every highlight lands in one place regardless of what it came from, which is
+the thing the app exists for. Highlights made in a PDF and highlights made in
+a blog post sit in the same list.
+
+## What it does
+
+**Adding.** Three ways in, from `/add`:
+
+- **URL** — fetched and reduced to readable content with
+  `@mozilla/readability`, preserving inline images and author formatting
+  (bold, italic, links, headings, blockquotes).
+- **PDF upload** — stored and rendered as real pages (see below).
+- **Paste text** — for anything that can't be fetched, including tweets.
+
+Every item needs an author before it can be saved; if there genuinely isn't
+one, tick **Unknown** rather than inventing something. Title, author, and
+source type are all editable on the review screen before saving.
+
+**Reading and highlighting.** Release a selection and the highlight is saved
+immediately — no confirm step. A small toolbar appears offering **Undo** and
+**Note** on a fresh highlight, or **Note** and **Delete** when you tap one
+that already exists. Articles track reading progress as you scroll.
+
+**Finding things again.** `/highlights` lists every highlight across every
+item. Clicking one opens that item, scrolls the passage into view and pulses
+it briefly — in a PDF as well as an article.
+
+### PDFs
+
+PDFs are not flattened into text. They're rendered page by page with
+[pdf.js](https://mozilla.github.io/pdf.js/) at their original geometry, so a
+two-column paper still reads as a two-column paper. Each page carries an
+invisible text layer over the rendered image, which is what makes the pages
+selectable — and highlightable in exactly the same way as an article, saved
+into the same list.
+
+Two consequences worth knowing:
+
+- **Text is reflowed into prose.** A PDF has no sentences, only typeset
+  lines, and those breaks are presentation rather than content. Lines are
+  joined back up (dropping the hyphens a justified document inserts
+  mid-word), so a highlight reads as a sentence rather than being hard-wrapped
+  at someone else's column width. Copying from a PDF gives the same reflowed
+  text rather than the browser's raw serialisation of the text layer.
+- **A highlight is stored as offsets into that text**, the same as an
+  article's. The stored text and the offsets a selection produces therefore
+  have to be derived identically or every highlight would land on the wrong
+  words. `npm run check:pdf-text` guards that invariant — worth running if
+  you touch `lib/pdf-text.ts`.
+
+Pages render lazily and are released once well out of view: an A4 page at 2×
+device pixel ratio is roughly 12MB of canvas, so rendering a whole paper
+eagerly would allocate hundreds of megabytes.
 
 ## Local development
 
-Requires [Docker Desktop](https://www.docker.com/products/docker-desktop/)
-for the local Postgres database.
+You'll need a Postgres database and a Supabase project (used for
+authentication and for PDF file storage — not for the app's own tables).
 
 ```bash
-docker compose up -d      # start local Postgres
 npm install
-npx prisma migrate dev    # apply schema, prompts to seed on first run
+```
+
+Create `.env` with:
+
+```
+DATABASE_URL="postgresql://..."
+NEXT_PUBLIC_SUPABASE_URL="https://<project>.supabase.co"
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="<anon key>"
+```
+
+Apply the schema and start the app:
+
+```bash
+npx prisma migrate deploy
+```
+
+```bash
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). If you skipped seeding
-during migration, run it manually:
+Then open [http://localhost:3000](http://localhost:3000) and sign up.
+
+`npm install` also copies pdf.js's runtime assets (its worker, standard
+fonts, cmaps, wasm) into `public/pdfjs/`, which is gitignored. They're copied
+rather than committed so they can't drift from the installed `pdfjs-dist`
+version — a worker from a different version fails at runtime.
+
+### Which database to point at
+
+`docker-compose.yml` starts a local Postgres if you want one:
 
 ```bash
-npx tsx prisma/seed.ts
+docker compose up -d
 ```
 
-The seed script is a no-op once you already have items in the database.
+Pointing local development at a hosted **development** database instead is
+usually better, because it's the same database previews build against — so
+what you see locally is what a preview shows. Never point local development
+at production.
+
+If that hosted database sits behind a transaction pooler (Supabase port
+6543), use the **session** URL (port 5432) locally. Prisma's migration
+commands take an advisory lock that never returns through a transaction
+pooler, so `prisma migrate dev` would hang rather than fail.
+
+### One-time Supabase setup
+
+PDF uploads need a storage bucket and its access policies. Run
+[`supabase/storage-setup.sql`](supabase/storage-setup.sql) once in the
+Supabase dashboard's SQL editor. It can't run through Prisma — `DATABASE_URL`
+points at the app's own Postgres, which has no `storage` schema.
+
+Uploads go straight from the browser to Supabase Storage using a one-shot
+signed URL, so the file never passes through a Server Action and isn't
+subject to the host's request body limit — which is what allows the 25MB cap
+rather than the ~4MB one a Server Action would impose.
 
 ## Deploying
 
 The app is a single Next.js deployable (UI + server actions, no separate
-API). To deploy:
+API).
 
-1. Provision a hosted Postgres instance yourself — e.g.
-   [Neon](https://neon.tech) or [Supabase](https://supabase.com) both have
-   usable free tiers.
-2. Set `DATABASE_URL` in your hosting provider's environment variables to
-   that instance's connection string.
-3. If that connection string goes through a **transaction pooler** (Supabase
-   port 6543, or a `-pooler` host on Neon), also set `MIGRATE_DATABASE_URL`
-   to the same database in **session** mode (Supabase port 5432). See below.
-4. Deploy the Next.js app to a host of your choice (e.g.
-   [Vercel](https://vercel.com)).
+1. Provision Postgres — [Neon](https://neon.tech) and
+   [Supabase](https://supabase.com) both have usable free tiers.
+2. Set `DATABASE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, and
+   `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in the host's environment.
+3. If `DATABASE_URL` goes through a transaction pooler (Supabase port 6543,
+   or a `-pooler` host on Neon), also set `MIGRATE_DATABASE_URL` to the same
+   database in session mode (port 5432).
+4. Run `supabase/storage-setup.sql` against the Supabase project.
+5. Deploy (e.g. [Vercel](https://vercel.com)).
 
 ### Migrations run during the build
 
-`npm run build` applies pending migrations before building. A schema change
-therefore reaches the database as part of shipping the code that needs it,
-rather than being a separate step someone has to remember — forgetting it
-takes the site down, because the deployed code queries columns that don't
-exist yet. Deploys that don't change the schema cost a no-op, since
-`migrate deploy` only applies what's pending.
+`npm run build` applies pending migrations before building, so a schema
+change reaches the database as part of shipping the code that needs it —
+forgetting it takes the site down, because the deployed code queries columns
+that don't exist yet. Deploys that don't change the schema cost a no-op,
+since `migrate deploy` only applies what's pending.
 
-Migrations need a connection that can hold an advisory lock for their whole
-duration, and a transaction pooler can't provide one: the lock is taken on
-one backend while the next statement arrives on another, so Prisma waits
-forever rather than failing. That's what `MIGRATE_DATABASE_URL` is for — the
-Prisma CLI uses it when set and falls back to `DATABASE_URL` otherwise,
-while the running app always uses `DATABASE_URL` and keeps its pooling. The
-build refuses to start a migration over a known transaction pooler rather
-than hanging on it.
+Migrations hold an advisory lock for their whole duration and a transaction
+pooler can't provide one: the lock is taken on one backend while the next
+statement arrives on another, so Prisma waits forever rather than failing.
+That's what `MIGRATE_DATABASE_URL` is for — the Prisma CLI uses it when set
+and falls back to `DATABASE_URL`, while the running app always uses
+`DATABASE_URL` and keeps its pooling. The build refuses outright to migrate
+over a known transaction pooler rather than hanging on it.
 
 ### Previews and production
 
 Where a host builds previews as well as production, the build migrates
 whichever database that environment points at. Give previews their own
-`DATABASE_URL` (and `MIGRATE_DATABASE_URL`) so a branch can't migrate the
+`DATABASE_URL` and `MIGRATE_DATABASE_URL` so a branch can't migrate the
 production database before it's merged. Sharing one database between the two
 means an unmerged branch's schema change lands in production the moment its
 preview builds — survivable for additive changes, not for destructive ones.
 
-There's no authentication in v1 — this is built for a single user. If you
-deploy it somewhere reachable on the open internet, put it behind something
-like a shared-secret cookie gate or your host's built-in access control.
+Authentication and file storage are deliberately *not* split that way: both
+environments point at the same Supabase project, so you sign in to a preview
+with your usual account and see an empty library, because only the database
+differs.
 
-## Known v1 limitations
+## Known limitations
 
-- **X (Twitter) URLs** are JS-rendered and generally block server-side
-  scraping, so URL ingestion mostly works for article-style pages (Substack,
-  blogs, news). For tweets, use the "Paste text" option instead.
-- **PDF extraction** only handles text-based PDFs — scanned/image PDFs won't
-  extract (no OCR).
-- **Kindle e-books** can't be pulled into the app for in-app reading (DRM).
-  Kindle highlight import (via `My Clippings.txt`) is a natural future
-  addition, not built yet.
-- Highlights that would span across paragraph boundaries are clamped to the
-  paragraph where the selection starts.
-- No tags, collections, or accounts — intentionally out of scope until real
-  usage shows they're needed.
+- **Scanned PDFs** render and can be read, but have no text layer, so nothing
+  in them can be selected or highlighted. There's no OCR. The review screen
+  says so before you save.
+- **Reading order in PDFs** follows the file's content stream rather than
+  visual column order. It's correct for everything tested, but isn't
+  guaranteed for every document.
+- **No paragraph structure within a PDF page.** A text layer doesn't record
+  where paragraphs begin and recovering it from glyph geometry is guesswork,
+  so a highlight spanning several will read as one long quote.
+- **Reading progress is articles only.** Scroll depth is meaningless while a
+  PDF is still painting pages in.
+- **PDF highlighting isn't tuned for mobile** yet, though PDFs do render.
+- **X (Twitter) URLs** are JS-rendered and block server-side scraping; use
+  **Paste text** for tweets. Headless-browser import was tried and removed —
+  it doesn't run on Vercel.
+- **Kindle e-books** can't be pulled in for in-app reading (DRM). Importing
+  Kindle highlights from `My Clippings.txt` is a natural future addition, not
+  built yet.
+- **No tags or collections** — intentionally out of scope until real usage
+  shows they're needed.
 
 ## Stack
 
-Next.js (App Router) · Prisma + Postgres · Tailwind CSS · `@mozilla/readability`
-for URL/HTML extraction · `pdf-parse` for PDFs.
+Next.js (App Router) · Prisma + Postgres · Supabase (auth + file storage) ·
+Tailwind CSS · `@mozilla/readability` for URL extraction · `pdfjs-dist` for
+rendering, extracting, and highlighting PDFs in the browser.
