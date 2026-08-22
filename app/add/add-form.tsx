@@ -18,7 +18,7 @@ import {
   openPdfFromData,
 } from "@/lib/pdf-client";
 
-type Method = "url" | "html" | "pdf" | "text";
+type Method = "url" | "pdf" | "text";
 
 const SOURCE_OPTIONS: { value: SourceType; label: string }[] = [
   { value: "ARTICLE", label: "Article / blog" },
@@ -44,7 +44,6 @@ type PdfUpload = { storagePath: string; pageCount: number; hasText: boolean };
 export function AddForm() {
   const [method, setMethod] = useState<Method>("url");
   const [url, setUrl] = useState("");
-  const [html, setHtml] = useState("");
   const [text, setText] = useState("");
   const [textTitle, setTextTitle] = useState("");
   const [pdfFile, setPdfFile] = useState<File | null>(null);
@@ -140,14 +139,10 @@ export function AddForm() {
       return;
     }
 
-    let input: ExtractInput;
-    if (method === "url") {
-      input = { method: "url", url };
-    } else if (method === "html") {
-      input = { method: "html", html };
-    } else {
-      input = { method: "text", text, title: textTitle };
-    }
+    const input: ExtractInput =
+      method === "url"
+        ? { method: "url", url }
+        : { method: "text", text, title: textTitle };
 
     setStatus("Extracting…");
     try {
@@ -301,8 +296,8 @@ export function AddForm() {
       <div>
         <h1 className="text-2xl font-reading">Add something to read</h1>
         <p className="mt-1 text-sm text-muted">
-          Bring in a URL, pasted HTML, a PDF, or plain text. Reading and
-          highlighting happen here in the app.
+          Bring in a URL, a PDF, or plain text. Reading and highlighting
+          happen here in the app.
         </p>
       </div>
 
@@ -310,7 +305,6 @@ export function AddForm() {
         {(
           [
             ["url", "URL"],
-            ["html", "Paste HTML"],
             ["pdf", "Upload PDF"],
             ["text", "Paste text"],
           ] as [Method, string][]
@@ -339,16 +333,6 @@ export function AddForm() {
           onChange={(e) => setUrl(e.target.value)}
           placeholder="https://example.com/an-article"
           className="w-full border border-border-strong bg-transparent px-3 py-2 focus:outline-none focus:border-foreground"
-        />
-      )}
-
-      {method === "html" && (
-        <textarea
-          value={html}
-          onChange={(e) => setHtml(e.target.value)}
-          placeholder="Paste the page's HTML source here…"
-          rows={8}
-          className="w-full border border-border-strong bg-transparent px-3 py-2 font-mono text-xs focus:outline-none focus:border-foreground"
         />
       )}
 
