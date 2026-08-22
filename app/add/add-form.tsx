@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { unstable_rethrow } from "next/navigation";
 import type { SourceType } from "@prisma/client";
 import type { Formatting } from "@/lib/formatting";
@@ -18,7 +18,17 @@ import {
   openPdfFromData,
 } from "@/lib/pdf-client";
 
-type Method = "url" | "html" | "pdf" | "text";
+type Method = "url" | "pdf" | "text";
+
+// Every item has an author. When one genuinely can't be established — an
+// unsigned post, a PDF carrying no metadata — it is recorded under this name
+// rather than left blank, so nothing downstream has to tell "no author" and
+// "author not known" apart.
+const UNKNOWN_AUTHOR = "Unknown";
+
+function parseAuthorNames(input: string): string[] {
+  return [...new Set(input.split(",").map((a) => a.trim()).filter(Boolean))];
+}
 
 const SOURCE_OPTIONS: { value: SourceType; label: string }[] = [
   { value: "ARTICLE", label: "Article / blog" },
@@ -44,10 +54,10 @@ type PdfUpload = { storagePath: string; pageCount: number; hasText: boolean };
 export function AddForm() {
   const [method, setMethod] = useState<Method>("url");
   const [url, setUrl] = useState("");
-  const [html, setHtml] = useState("");
   const [text, setText] = useState("");
   const [textTitle, setTextTitle] = useState("");
   const [pdfFile, setPdfFile] = useState<File | null>(null);
+  const authorInputRef = useRef<HTMLInputElement>(null);
 
   const [saving, startSaving] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -140,14 +150,10 @@ export function AddForm() {
       return;
     }
 
-    let input: ExtractInput;
-    if (method === "url") {
-      input = { method: "url", url };
-    } else if (method === "html") {
-      input = { method: "html", html };
-    } else {
-      input = { method: "text", text, title: textTitle };
-    }
+    const input: ExtractInput =
+      method === "url"
+        ? { method: "url", url }
+        : { method: "text", text, title: textTitle };
 
     setStatus("Extracting…");
     try {
@@ -171,12 +177,19 @@ export function AddForm() {
 
   function handleSave() {
     if (!review) return;
+    const authorNames = parseAuthorNames(review.authors);
+    if (authorNames.length === 0) {
+      // The field is already marked and carries its own message, so put the
+      // cursor in it rather than repeating that message further down.
+      authorInputRef.current?.focus();
+      return;
+    }
     setError(null);
     startSaving(async () => {
       try {
         await saveItem({
           title: review.title,
-          authorNames: review.authors.split(",").map((a) => a.trim()),
+          authorNames,
           source: review.source,
           sourceUrl: review.sourceUrl,
           content: review.content,
@@ -204,14 +217,20 @@ export function AddForm() {
   }
 
   if (review) {
+    // Nothing was recognised, so the field is asking the user for something
+    // rather than showing them a result — say so, and make it look different
+    // from the fields that came back filled in.
+    const authorMissing = parseAuthorNames(review.authors).length === 0;
+    const authorUnknown = review.authors.trim() === UNKNOWN_AUTHOR;
+
     return (
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-reading">Review before saving</h1>
+          <h1 className="text-2xl font-reading">Check the details</h1>
           <p className="mt-1 text-sm text-muted">
             {review.pdf
               ? `${review.pdf.pageCount} page${review.pdf.pageCount === 1 ? "" : "s"} — the PDF will be shown in its original layout.`
-              : `${review.content.length.toLocaleString()} characters extracted. Edit the details below — the body text itself will be saved as extracted.`}
+              : `${review.content.length.toLocaleString()} characters extracted — the body text is saved exactly as it came out.`}
           </p>
         </div>
 
@@ -233,17 +252,50 @@ export function AddForm() {
             />
           </label>
 
-          <label className="block">
-            <span className="text-sm text-muted">
-              Author(s) — separate multiple with commas
-            </span>
-            <input
-              className="mt-1 w-full border border-border-strong bg-transparent px-3 py-2 focus:outline-none focus:border-foreground"
-              value={review.authors}
-              onChange={(e) => setReview({ ...review, authors: e.target.value })}
-              placeholder="e.g. Jane Doe, John Smith"
-            />
-          </label>
+          <div>
+            <label className="block">
+              <span
+                className={`text-sm ${authorMissing ? "text-danger" : "text-muted"}`}
+              >
+                Author(s) — separate multiple with commas
+              </span>
+              <input
+                ref={authorInputRef}
+                className={`mt-1 w-full border bg-transparent px-3 py-2 focus:outline-none focus:border-foreground ${
+                  authorMissing
+                    ? "border-danger bg-danger-bg"
+                    : "border-border-strong"
+                }`}
+                value={review.authors}
+                onChange={(e) =>
+                  setReview({ ...review, authors: e.target.value })
+                }
+                placeholder="e.g. Jane Doe, John Smith"
+                aria-invalid={authorMissing}
+              />
+            </label>
+
+            <label className="mt-2 flex items-center gap-2 text-sm text-muted">
+              <input
+                type="checkbox"
+                checked={authorUnknown}
+                onChange={(e) =>
+                  setReview({
+                    ...review,
+                    authors: e.target.checked ? UNKNOWN_AUTHOR : "",
+                  })
+                }
+              />
+              I don&rsquo;t know who wrote this
+            </label>
+
+            {authorMissing && (
+              <p className="mt-2 text-sm text-danger">
+                No author was recognised — name one before saving, or tick the
+                box above.
+              </p>
+            )}
+          </div>
 
           <label className="block">
             <span className="text-sm text-muted">Source</span>
@@ -262,17 +314,6 @@ export function AddForm() {
             </select>
           </label>
 
-          {review.pdf && review.pdf.hasText && (
-            <span className="block text-sm text-muted">
-              Extracted text — this is the reading order text selection will
-              follow, not how the page will look
-            </span>
-          )}
-
-          <div className="border border-border bg-black/[.02] p-4 font-reading text-sm leading-relaxed text-muted max-h-40 overflow-y-auto whitespace-pre-wrap">
-            {review.content.slice(0, 600)}
-            {review.content.length > 600 ? "…" : ""}
-          </div>
         </div>
 
         {error && <p className="text-sm text-red-700">{error}</p>}
@@ -301,8 +342,8 @@ export function AddForm() {
       <div>
         <h1 className="text-2xl font-reading">Add something to read</h1>
         <p className="mt-1 text-sm text-muted">
-          Bring in a URL, pasted HTML, a PDF, or plain text. Reading and
-          highlighting happen here in the app.
+          Bring in a URL, a PDF, or plain text. Reading and highlighting
+          happen here in the app.
         </p>
       </div>
 
@@ -310,7 +351,6 @@ export function AddForm() {
         {(
           [
             ["url", "URL"],
-            ["html", "Paste HTML"],
             ["pdf", "Upload PDF"],
             ["text", "Paste text"],
           ] as [Method, string][]
@@ -339,16 +379,6 @@ export function AddForm() {
           onChange={(e) => setUrl(e.target.value)}
           placeholder="https://example.com/an-article"
           className="w-full border border-border-strong bg-transparent px-3 py-2 focus:outline-none focus:border-foreground"
-        />
-      )}
-
-      {method === "html" && (
-        <textarea
-          value={html}
-          onChange={(e) => setHtml(e.target.value)}
-          placeholder="Paste the page's HTML source here…"
-          rows={8}
-          className="w-full border border-border-strong bg-transparent px-3 py-2 font-mono text-xs focus:outline-none focus:border-foreground"
         />
       )}
 

@@ -4,7 +4,6 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import {
-  extractFromHtml,
   extractFromText,
   extractFromUrl,
   type IngestResult,
@@ -17,7 +16,6 @@ import { createPdfUploadTarget, deletePdfObject, isOwnedPath } from "@/lib/stora
 
 export type ExtractInput =
   | { method: "url"; url: string }
-  | { method: "html"; html: string }
   | { method: "text"; text: string; title: string };
 
 export async function extractContent(
@@ -29,10 +27,6 @@ export async function extractContent(
       case "url":
         if (!input.url.trim()) throw new Error("Enter a URL first.");
         result = await extractFromUrl(input.url.trim());
-        break;
-      case "html":
-        if (!input.html.trim()) throw new Error("Paste some HTML first.");
-        result = await extractFromHtml(input.html);
         break;
       case "text":
         if (!input.text.trim()) throw new Error("Paste some text first.");
@@ -100,7 +94,12 @@ export async function saveItem(data: {
     throw new Error("Not your file.");
   }
 
+  // An item without an author is not worth storing: the library filters and
+  // groups by author, and a blank one silently drops out of both. The form
+  // offers "Unknown" for the genuinely unattributable, so there is always
+  // something to send.
   const authorNames = [...new Set(data.authorNames.map((n) => n.trim()).filter(Boolean))];
+  if (authorNames.length === 0) throw new Error("At least one author is required.");
 
   const item = await prisma.item.create({
     data: {

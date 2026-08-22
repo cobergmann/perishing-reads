@@ -11,7 +11,7 @@ export type IngestResult = {
 
 async function extractReadableArticle(
   html: string,
-  url?: string,
+  url: string,
 ): Promise<IngestResult> {
   const { document } = parseHTML(html);
   const reader = new Readability(document as unknown as Document, {
@@ -65,7 +65,7 @@ export async function extractFromUrl(url: string): Promise<IngestResult> {
     });
   } catch {
     throw new Error(
-      "Couldn't reach that URL. Check the address, or paste the HTML/text directly instead.",
+      "Couldn't reach that URL. Check the address, or paste the text directly instead.",
     );
   }
 
@@ -84,10 +84,6 @@ export async function extractFromUrl(url: string): Promise<IngestResult> {
 
   const html = await response.text();
   return extractReadableArticle(html, url);
-}
-
-export async function extractFromHtml(html: string): Promise<IngestResult> {
-  return extractReadableArticle(html);
 }
 
 // PDFs are no longer flattened to text on the server: they're rendered as
