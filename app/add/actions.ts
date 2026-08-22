@@ -94,7 +94,12 @@ export async function saveItem(data: {
     throw new Error("Not your file.");
   }
 
+  // An item without an author is not worth storing: the library filters and
+  // groups by author, and a blank one silently drops out of both. The form
+  // offers "Unknown" for the genuinely unattributable, so there is always
+  // something to send.
   const authorNames = [...new Set(data.authorNames.map((n) => n.trim()).filter(Boolean))];
+  if (authorNames.length === 0) throw new Error("At least one author is required.");
 
   const item = await prisma.item.create({
     data: {
