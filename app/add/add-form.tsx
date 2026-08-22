@@ -202,11 +202,11 @@ export function AddForm() {
     return (
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-reading">Review before saving</h1>
+          <h1 className="text-2xl font-reading">Check the details</h1>
           <p className="mt-1 text-sm text-muted">
             {review.pdf
               ? `${review.pdf.pageCount} page${review.pdf.pageCount === 1 ? "" : "s"} — the PDF will be shown in its original layout.`
-              : `${review.content.length.toLocaleString()} characters extracted. Edit the details below — the body text itself will be saved as extracted.`}
+              : `${review.content.length.toLocaleString()} characters extracted — the body text is saved exactly as it came out.`}
           </p>
         </div>
 
@@ -257,17 +257,6 @@ export function AddForm() {
             </select>
           </label>
 
-          {review.pdf && review.pdf.hasText && (
-            <span className="block text-sm text-muted">
-              Extracted text — this is the reading order text selection will
-              follow, not how the page will look
-            </span>
-          )}
-
-          <div className="border border-border bg-black/[.02] p-4 font-reading text-sm leading-relaxed text-muted max-h-40 overflow-y-auto whitespace-pre-wrap">
-            {review.content.slice(0, 600)}
-            {review.content.length > 600 ? "…" : ""}
-          </div>
         </div>
 
         {error && <p className="text-sm text-red-700">{error}</p>}
