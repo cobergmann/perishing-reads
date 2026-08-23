@@ -1,7 +1,15 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import { useRouter } from "next/navigation";
+import { copyText } from "@/lib/clipboard";
 import { createHighlight, deleteHighlight, updateHighlightNote } from "./actions";
 
 // The highlight interaction, shared by both readers.
@@ -23,12 +31,29 @@ type PopoverState =
 
 type NoteTarget = { highlightId: string; text: string };
 
+// Copy is the one action here that reports back in place rather than by
+// closing, so the button carries a little state of its own. It records which
+// passage it copied, which is what keeps a confirmation from carrying over to
+// the next highlight the reader makes.
+type CopyResult = { text: string; ok: boolean };
+
 const POPOVER_GAP = 8;
+
+// min-h-11 is the 44px touch target the rest of the app settled on; the
+// popover now holds three buttons, so an undersized one is a mistap away
+// from deleting a highlight.
+const POPOVER_BUTTON =
+  "flex min-h-11 items-center justify-center px-4 text-sm disabled:opacity-50";
+
+// Fixed width so swapping the label for its confirmation does not resize the
+// popover out from under the reader's finger — the position is set once, in
+// pixels, and is not recomputed on a label change.
+const COPY_BUTTON = `${POPOVER_BUTTON} min-w-20`;
 
 // Centers the popover under (or, if there isn't room below, above) the
 // anchor rect, clamped so it never runs off the viewport edges. Runs after
 // the popover has rendered once, since its width depends on its content
-// ("Undo · Note" vs "Note · Delete").
+// ("Undo · Copy · Note" vs "Copy · Note · Delete").
 function positionPopover(el: HTMLElement, anchor: DOMRect) {
   const rect = el.getBoundingClientRect();
   const left = Math.min(
@@ -61,6 +86,7 @@ export function useHighlightPopover({
   const [popover, setPopover] = useState<PopoverState | null>(null);
   const [noteTarget, setNoteTarget] = useState<NoteTarget | null>(null);
   const [noteDraft, setNoteDraft] = useState("");
+  const [copyResult, setCopyResult] = useState<CopyResult | null>(null);
   const [pending, startTransition] = useTransition();
   const router = useRouter();
 
@@ -99,6 +125,52 @@ export function useHighlightPopover({
     if (!popover || !popoverRef.current) return;
     positionPopover(popoverRef.current, popover.anchor);
   }, [popover]);
+
+  // Copying works off the highlight's own text, not off a browser selection:
+  // by the time this toolbar is up, each reader has already cleared the
+  // selection that produced it.
+  const runCopy = useCallback(async (text: string) => {
+    const ok = await copyText(text);
+    setCopyResult({ text, ok });
+  }, []);
+
+  // Copy is the only action that leaves the toolbar up — a reader may want to
+  // follow it with Note, and Undo staying within reach is what makes "copy
+  // without keeping the highlight" two taps. So the confirmation has to time
+  // out on its own, or the button sits on a stale "Copied" and stops reading
+  // as something that can be pressed again.
+  useEffect(() => {
+    if (!copyResult) return;
+    const timer = setTimeout(() => setCopyResult(null), 1600);
+    return () => clearTimeout(timer);
+  }, [copyResult]);
+
+  // The keyboard route to the same thing. Nothing is being overridden: the
+  // selection is gone, so an uncaught Cmd/Ctrl+C here would copy nothing at
+  // all.
+  useEffect(() => {
+    if (!popover) return;
+    const text = popover.text;
+    function handleCopyShortcut(e: KeyboardEvent) {
+      if (e.key !== "c" || e.altKey || !(e.metaKey || e.ctrlKey)) return;
+      // A selection that did survive is the reader's actual target — the
+      // title and byline sit outside the highlightable paragraphs, so they
+      // still select and copy natively. Same for a focused field.
+      const selection = window.getSelection();
+      if (selection && !selection.isCollapsed) return;
+      const focused = document.activeElement;
+      if (
+        focused instanceof HTMLInputElement ||
+        focused instanceof HTMLTextAreaElement
+      ) {
+        return;
+      }
+      e.preventDefault();
+      void runCopy(text);
+    }
+    document.addEventListener("keydown", handleCopyShortcut);
+    return () => document.removeEventListener("keydown", handleCopyShortcut);
+  }, [popover, runCopy]);
 
   // <dialog> is driven imperatively (showModal/close) rather than via the
   // `open` attribute, per the element's own contract.
@@ -203,6 +275,17 @@ export function useHighlightPopover({
     });
   }
 
+  // Matched against the passage on screen rather than reset when the popover
+  // changes: the popover object is replaced once more when the created
+  // highlight's id arrives, which would otherwise wipe the confirmation
+  // mid-round-trip.
+  const copyLabel =
+    copyResult && copyResult.text === popover?.text
+      ? copyResult.ok
+        ? "Copied"
+        : "Failed"
+      : "Copy";
+
   const overlay = (
     <>
       {popover && (
@@ -215,29 +298,43 @@ export function useHighlightPopover({
               <button
                 onClick={handleUndo}
                 disabled={!popover.highlightId || pending}
-                className="px-4 py-2 text-sm disabled:opacity-50"
+                className={POPOVER_BUTTON}
               >
                 Undo
               </button>
               <div className="w-px bg-border-strong" />
               <button
+                onClick={() => runCopy(popover.text)}
+                className={COPY_BUTTON}
+              >
+                {copyLabel}
+              </button>
+              <div className="w-px bg-border-strong" />
+              <button
                 onClick={openNoteDialog}
                 disabled={!popover.highlightId}
-                className="px-4 py-2 text-sm disabled:opacity-50"
+                className={POPOVER_BUTTON}
               >
                 Note
               </button>
             </>
           ) : (
             <>
-              <button onClick={openNoteDialog} className="px-4 py-2 text-sm">
+              <button
+                onClick={() => runCopy(popover.text)}
+                className={COPY_BUTTON}
+              >
+                {copyLabel}
+              </button>
+              <div className="w-px bg-border-strong" />
+              <button onClick={openNoteDialog} className={POPOVER_BUTTON}>
                 Note
               </button>
               <div className="w-px bg-border-strong" />
               <button
                 onClick={handleDeleteExisting}
                 disabled={pending}
-                className="px-4 py-2 text-sm text-red-700 disabled:opacity-50"
+                className={`${POPOVER_BUTTON} text-red-700`}
               >
                 Delete
               </button>

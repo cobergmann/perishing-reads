@@ -24,9 +24,20 @@ one, tick **Unknown** rather than inventing something. Title, author, and
 source type are all editable on the review screen before saving.
 
 **Reading and highlighting.** Release a selection and the highlight is saved
-immediately — no confirm step. A small toolbar appears offering **Undo** and
-**Note** on a fresh highlight, or **Note** and **Delete** when you tap one
-that already exists. Articles track reading progress as you scroll.
+immediately — no confirm step. A small toolbar appears offering **Undo**,
+**Copy** and **Note** on a fresh highlight, or **Copy**, **Note** and
+**Delete** when you tap one that already exists. Articles track reading
+progress as you scroll.
+
+**Copying a passage.** Copy works off the highlight, not off a browser
+selection — releasing a selection consumes it, so there is nothing left for
+⌘C on its own to act on. The toolbar's **Copy** button copies the passage
+instead, as does ⌘/Ctrl+C while the toolbar is up. Copy is the one action
+that leaves the toolbar open, which is what makes **Undo** beside it the way
+to copy a passage without keeping the highlight. Tapping a highlight you made
+earlier offers the same **Copy** — something a browser selection can't do at
+all. Titles, bylines and captions sit outside the highlightable text and are
+still selected and copied natively.
 
 **Finding things again.** `/highlights` lists every highlight across every
 item. Clicking one opens that item, scrolls the passage into view and pulses
