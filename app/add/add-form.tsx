@@ -347,7 +347,7 @@ export function AddForm() {
         </p>
       </div>
 
-      <div className="flex gap-2 text-sm">
+      <div className="flex flex-wrap gap-2 text-sm">
         {(
           [
             ["url", "URL"],

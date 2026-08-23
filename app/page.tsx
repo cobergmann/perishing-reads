@@ -24,19 +24,11 @@ const SOURCE_VALUES = Object.keys(SOURCE_LABELS) as SourceType[];
 export default function LibraryPage(props: PageProps<"/">) {
   return (
     <div className="space-y-8">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-reading">Library</h1>
-          <p className="mt-1 text-sm text-muted">
-            Everything you&rsquo;ve brought in to read.
-          </p>
-        </div>
-        <Link
-          href="/add"
-          className="shrink-0 border border-border-strong px-3 py-1 text-sm text-foreground hover:bg-foreground hover:text-background transition-colors"
-        >
-          + Add
-        </Link>
+      <div>
+        <h1 className="text-2xl font-reading">Library</h1>
+        <p className="mt-1 text-sm text-muted">
+          Everything you&rsquo;ve brought in to read.
+        </p>
       </div>
 
       <Suspense fallback={<LibrarySkeleton />}>
@@ -105,7 +97,7 @@ async function LibraryContent({
         <select
           name="source"
           defaultValue={source}
-          className="border border-border-strong bg-transparent px-3 py-1.5 focus:outline-none focus:border-foreground"
+          className="flex-1 min-w-[8rem] border border-border-strong bg-transparent px-3 py-1.5 focus:outline-none focus:border-foreground"
         >
           <option value="">All sources</option>
           {SOURCE_VALUES.map((s) => (
@@ -117,7 +109,7 @@ async function LibraryContent({
         <select
           name="author"
           defaultValue={author}
-          className="border border-border-strong bg-transparent px-3 py-1.5 focus:outline-none focus:border-foreground"
+          className="flex-1 min-w-[8rem] border border-border-strong bg-transparent px-3 py-1.5 focus:outline-none focus:border-foreground"
         >
           <option value="">All authors</option>
           {authors.map((a) => (

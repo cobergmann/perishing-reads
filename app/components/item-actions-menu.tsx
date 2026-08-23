@@ -70,7 +70,7 @@ export function ItemActionsMenu({
         aria-label={`Actions for ${title}`}
         aria-haspopup="menu"
         aria-expanded={open}
-        className="flex h-7 w-7 items-center justify-center border border-border-strong text-muted hover:text-foreground"
+        className="flex h-11 w-11 items-center justify-center border border-border-strong text-muted hover:text-foreground"
       >
         <span aria-hidden="true">⋯</span>
       </button>

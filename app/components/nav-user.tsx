@@ -7,6 +7,7 @@ import { signOut } from "@/app/auth/actions";
 
 const links = [
   { href: "/", label: "Library" },
+  { href: "/add", label: "Add" },
   { href: "/highlights", label: "All Highlights" },
 ];
 
@@ -17,11 +18,35 @@ export type ProfileMenuProps = {
   lastName: string | null;
 };
 
+// The reader page has its own header (title, author, progress) and the
+// bottom tab bar's Library tab already gets you back out — the top nav
+// above it is pure duplication while reading on a screen that's short on
+// vertical space to begin with, so it hides there below sm:. Desktop always
+// shows it: there's no bottom tab bar to fall back on there, and the extra
+// row doesn't compete with anything for space the way it does on mobile.
+export function HeaderShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const hideOnMobile = pathname.startsWith("/items/");
+
+  return (
+    <header
+      className={`sticky top-0 z-30 border-b border-border bg-background ${
+        hideOnMobile ? "hidden sm:block" : ""
+      }`}
+    >
+      {children}
+    </header>
+  );
+}
+
+// Hidden below sm: — Library, Add and Highlights move into the bottom tab
+// bar there instead (see mobile-nav.tsx); ProfileMenu stays visible at
+// every width, unlike this.
 export function NavLinks() {
   const pathname = usePathname();
 
   return (
-    <>
+    <div className="hidden items-center gap-6 sm:flex">
       {links.map((link) => {
         const active =
           link.href === "/"
@@ -41,7 +66,7 @@ export function NavLinks() {
           </Link>
         );
       })}
-    </>
+    </div>
   );
 }
 
@@ -86,7 +111,7 @@ export function ProfileMenu({
         aria-label="Open profile menu"
         aria-haspopup="menu"
         aria-expanded={open}
-        className="flex h-8 w-8 items-center justify-center rounded-full border border-border-strong bg-background text-xs font-medium text-foreground hover:border-foreground"
+        className="flex h-11 w-11 items-center justify-center rounded-full border border-border-strong bg-background text-xs font-medium text-foreground hover:border-foreground"
       >
         {initials}
       </button>

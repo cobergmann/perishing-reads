@@ -1,0 +1,76 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+
+const SIDE_TABS = [
+  { href: "/", label: "Library" },
+  { href: "/highlights", label: "Highlights" },
+] as const;
+
+// Bottom tab bar shown below sm: in place of the top nav's links, which
+// hide themselves at that width (see nav-user.tsx) — Account isn't here
+// since ProfileMenu (top-right) stays visible at every width instead.
+// Height plus the safe-area inset is mirrored in the root layout's bottom
+// padding so page content never sits under it.
+export function MobileNav() {
+  const pathname = usePathname();
+
+  return (
+    <nav
+      className="fixed inset-x-0 bottom-0 z-30 flex items-center border-t border-border bg-background pb-[env(safe-area-inset-bottom)] sm:hidden"
+      aria-label="Primary"
+    >
+      <SideTab {...SIDE_TABS[0]} active={pathname === "/"} />
+
+      {/* Raised and filled, like a camera-app or Instagram post button —
+          creating something new is the one action worth visually
+          outranking plain navigation. */}
+      <Link
+        href="/add"
+        aria-label="Add something to read"
+        className="flex flex-1 items-center justify-center"
+      >
+        <span className="-mt-5 flex h-14 w-14 items-center justify-center rounded-full border border-border-strong bg-foreground text-2xl leading-none text-background shadow-[0_2px_8px_rgba(0,0,0,0.25)]">
+          +
+        </span>
+      </Link>
+
+      <SideTab
+        {...SIDE_TABS[1]}
+        active={pathname.startsWith(SIDE_TABS[1].href)}
+      />
+    </nav>
+  );
+}
+
+function SideTab({
+  href,
+  label,
+  active,
+}: {
+  href: string;
+  label: string;
+  active: boolean;
+}) {
+  return (
+    <Link
+      href={href}
+      aria-current={active ? "page" : undefined}
+      className={`flex h-14 flex-1 items-center justify-center text-xs ${
+        active ? "text-foreground underline underline-offset-4" : "text-muted"
+      }`}
+    >
+      {label}
+    </Link>
+  );
+}
+
+export function MobileNavFallback() {
+  return (
+    <div
+      className="fixed inset-x-0 bottom-0 z-30 h-14 border-t border-border bg-background pb-[env(safe-area-inset-bottom)] sm:hidden"
+      aria-hidden
+    />
+  );
+}

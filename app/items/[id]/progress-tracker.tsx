@@ -217,7 +217,7 @@ export function ProgressTracker({
       onClick={handleReset}
       aria-label="Reset reading progress"
       title="Reset reading progress"
-      className="fixed top-[7rem] right-3 z-40 text-xs text-muted underline underline-offset-2 hover:text-foreground"
+      className="fixed top-12 right-3 z-40 text-xs text-muted underline underline-offset-2 hover:text-foreground sm:top-[7rem]"
     >
       Reset
     </button>
@@ -229,7 +229,7 @@ export function ProgressTracker({
         onClick={toggleHidden}
         aria-label="Show reading progress"
         title="Show reading progress"
-        className="fixed top-[4.5rem] right-3 z-40 h-2 w-2 rounded-full bg-border-strong opacity-50 hover:opacity-100"
+        className="fixed top-3 right-3 z-40 h-2 w-2 rounded-full bg-border-strong opacity-50 hover:opacity-100 sm:top-[4.5rem]"
       />
     );
   }
@@ -248,7 +248,7 @@ export function ProgressTracker({
         onClick={toggleHidden}
         aria-label="Hide reading progress"
         title="Click to hide"
-        className={`fixed top-[4.5rem] right-3 z-40 border px-2 py-1 text-xs tracking-wide transition-colors ${
+        className={`fixed top-3 right-3 z-40 border px-2 py-1 text-xs tracking-wide transition-colors sm:top-[4.5rem] ${
           completed
             ? "border-success bg-success-bg text-success"
             : "border-border-strong bg-background text-muted hover:text-foreground"
