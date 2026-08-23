@@ -1,6 +1,12 @@
 @import "tailwindcss";
 
+/* The palette below follows the OS, so the browser's own rendering has to
+ * follow it too. Without this, the UA treats the page as light whatever our
+ * variables say: <dialog> and form controls resolve their default color to
+ * CanvasText (black) and paint black text on our dark surfaces, and
+ * scrollbars, selects and checkboxes keep their light chrome. */
 :root {
+  color-scheme: light;
   --background: #faf9f5;
   --foreground: #1a1a1a;
   --muted: #6b6a66;
@@ -32,6 +38,7 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
+    color-scheme: dark;
     --background: #171613;
     --foreground: #ebe9e3;
     --muted: #9a988f;
