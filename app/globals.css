@@ -46,14 +46,30 @@
   }
 }
 
-/* The header is sticky, so anything scrolled to by fragment or by
- * scrollIntoView would otherwise come to rest underneath it. The nav row
- * measures 65px; the rest is breathing room. */
+/* The document itself never scrolls — see lib/scroll-root.ts. html and body
+ * are pinned to the viewport and the app's one scroller lives inside them,
+ * so the browser has no page scroll to hide its toolbars on and the chrome
+ * above and below the scroller stays exactly where it is drawn.
+ *
+ * 100dvh over 100vh: with no page scroll the toolbars never collapse, so
+ * the dynamic height is stable, and it is the height actually on screen
+ * (100vh on iOS is the taller toolbars-collapsed height, which would push
+ * the bottom tab bar off the screen). */
 html {
-  scroll-padding-top: 5rem;
+  height: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+/* Anything scrolled to by fragment or by scrollIntoView comes to rest at
+ * the very top of the scroller otherwise, flush against the header. */
+#scroll-root {
+  scroll-padding-top: 2rem;
 }
 
 body {
+  height: 100%;
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans), system-ui, sans-serif;
