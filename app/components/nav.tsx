@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getProfile } from "@/lib/profile";
 import { getClaims } from "@/lib/supabase/dal";
 import { NavLinks, ProfileMenu } from "./nav-user";
+import { MobileNav } from "./mobile-nav";
 
 // The header chrome needs nothing from Supabase or the database, so it must
 // not sit behind the same await as the user's identity — that await used to
@@ -22,7 +23,9 @@ export function Nav({ children }: { children: React.ReactNode }) {
         >
           Perishing Reads
         </Link>
-        <nav className="flex h-11 items-center gap-6 text-sm">{children}</nav>
+        <nav className="hidden h-11 items-center gap-6 text-sm sm:flex">
+          {children}
+        </nav>
       </div>
     </header>
   );
@@ -65,4 +68,16 @@ export async function NavUser() {
       />
     </>
   );
+}
+
+// Below sm:, the top nav's links are hidden (see the `hidden sm:flex` above)
+// and this bottom tab bar takes over primary navigation instead. Gated on
+// the same claims check as NavUser — a signed-out visitor only ever sees
+// /login or /signup, which don't need it — and calling getClaims() again
+// here is free, since Next dedupes it against NavUser's call within the
+// same request.
+export async function MobileNavGate() {
+  const claims = await getClaims();
+  if (!claims?.email) return null;
+  return <MobileNav />;
 }
