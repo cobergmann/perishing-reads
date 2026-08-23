@@ -448,7 +448,10 @@ export function useHighlightPopover({
           e.preventDefault();
           handleSaveNoteDialog();
         }}
-        className="m-auto w-[min(90vw,28rem)] rounded-lg border border-border-strong bg-background p-6 shadow-xl backdrop:bg-black/40"
+        // text-foreground alongside bg-background: a dialog's color is the
+        // UA's, not the body's, so the pair has to be set together or the
+        // note draft comes out near-invisible on the dark surface.
+        className="m-auto w-[min(90vw,28rem)] rounded-lg border border-border-strong bg-background p-6 text-foreground shadow-xl backdrop:bg-black/40"
       >
         {noteTarget && (
           <div className="space-y-3">
