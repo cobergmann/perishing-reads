@@ -32,12 +32,25 @@ progress as you scroll.
 **Copying a passage.** Copy works off the highlight, not off a browser
 selection — releasing a selection consumes it, so there is nothing left for
 ⌘C on its own to act on. The toolbar's **Copy** button copies the passage
-instead, as does ⌘/Ctrl+C while the toolbar is up. Copy is the one action
-that leaves the toolbar open, which is what makes **Undo** beside it the way
-to copy a passage without keeping the highlight. Tapping a highlight you made
-earlier offers the same **Copy** — something a browser selection can't do at
-all. Titles, bylines and captions sit outside the highlightable text and are
-still selected and copied natively.
+instead, as does `c` while the toolbar is up — ⌘C is not intercepted, since
+by then it would have nothing to act on. Copy is the one action that leaves
+the toolbar open, which is what makes **Undo** beside it the way to copy a
+passage without keeping the highlight. Tapping a highlight
+you made earlier offers the same **Copy** — something a browser selection
+can't do at all. Titles, bylines and captions sit outside the highlightable
+text and are still selected and copied natively.
+
+**Keyboard shortcuts.** While the toolbar is up: `c` copies the passage, `n`
+opens the note dialog, `d` deletes the highlight, and `esc` undoes a highlight
+you just made — on one you opened by clicking an older highlight there is
+nothing to undo, so `esc` only puts the toolbar away. In the note dialog,
+⌘/Ctrl+Enter saves and `esc` cancels. Each button names its key beside its
+label, but only on a device with a fine pointer: a touchscreen gets the plain
+label rather than a hint pointing at a key that isn't there. All of them are
+bare keys, and all are live only while a toolbar is showing, since that is the
+only moment there is a highlight to act on. Note that `d` deletes the whole
+highlight, note and all — a note has no separate delete of its own; clearing
+the text and saving is how you remove one.
 
 **Finding things again.** `/highlights` lists every highlight across every
 item. Clicking one opens that item, scrolls the passage into view and pulses

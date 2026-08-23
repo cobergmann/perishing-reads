@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
   useTransition,
+  type ReactNode,
 } from "react";
 import { useRouter } from "next/navigation";
 import { copyText } from "@/lib/clipboard";
@@ -48,8 +49,29 @@ const POPOVER_BUTTON =
 
 // Fixed width so swapping the label for its confirmation does not resize the
 // popover out from under the reader's finger — the position is set once, in
-// pixels, and is not recomputed on a label change.
-const COPY_BUTTON = `${POPOVER_BUTTON} min-w-20`;
+// pixels, and is not recomputed on a label change. The wider floor on a
+// keyboard device is room for the "(c)" hint, which "Copied" does not carry.
+const COPY_BUTTON = `${POPOVER_BUTTON} min-w-20 pointer-fine:min-w-28`;
+
+// The parenthetical after a button's label naming the key that does the same
+// thing. Shown only where there is a keyboard to press it on: a coarse
+// pointer is a touchscreen, where the hint would be noise pointing at a key
+// the reader does not have.
+function Hint({ children }: { children: ReactNode }) {
+  return (
+    <span className="ml-1.5 hidden text-xs text-muted pointer-fine:inline">
+      ({children})
+    </span>
+  );
+}
+
+// ⌘ on an Apple keyboard, Ctrl everywhere else. Read at call time rather than
+// held in state: every caller sits behind a reader having opened something,
+// so this never runs during the server render it could disagree with.
+function modifierLabel() {
+  if (typeof navigator === "undefined") return "⌘";
+  return /Mac|iPhone|iPad|iPod/i.test(navigator.userAgent) ? "⌘" : "Ctrl";
+}
 
 // Centers the popover under (or, if there isn't room below, above) the
 // anchor rect, clamped so it never runs off the viewport edges. Runs after
@@ -148,19 +170,41 @@ export function useHighlightPopover({
     return () => clearTimeout(timer);
   }, [copyResult]);
 
-  // The keyboard route to the same thing. Nothing is being overridden: the
-  // selection is gone, so an uncaught Cmd/Ctrl+C here would copy nothing at
-  // all.
+  // The toolbar's actions read through a ref so the shortcut listener below
+  // binds once per toolbar rather than re-binding on every render. The
+  // handlers themselves are declared further down (hoisted), and each one
+  // closes over the current popover.
+  const actionsRef = useRef({
+    undo: () => {},
+    deleteExisting: () => {},
+    openNote: () => {},
+  });
+  useEffect(() => {
+    actionsRef.current = {
+      undo: handleUndo,
+      deleteExisting: handleDeleteExisting,
+      openNote: openNoteDialog,
+    };
+  });
+
+  // The keyboard route to the same toolbar, for reading at a desk. Every
+  // shortcut here is a bare key — a held modifier means the reader is after
+  // something the browser owns, not something on this toolbar.
+  //
+  // Deliberately scoped to a toolbar being up: that is the only moment there
+  // is a highlight for c/n/d/Esc to act on, and bare letter keys have no
+  // business firing while someone is only reading.
   useEffect(() => {
     if (!popover) return;
-    const text = popover.text;
-    function handleCopyShortcut(e: KeyboardEvent) {
-      if (e.key !== "c" || e.altKey || !(e.metaKey || e.ctrlKey)) return;
-      // A selection that did survive is the reader's actual target — the
-      // title and byline sit outside the highlightable paragraphs, so they
-      // still select and copy natively. Same for a focused field.
-      const selection = window.getSelection();
-      if (selection && !selection.isCollapsed) return;
+    const { kind, text } = popover;
+    const hasId = popover.highlightId !== null;
+
+    function handleShortcut(e: KeyboardEvent) {
+      if (e.altKey) return;
+
+      // A field keeps every key to itself, and a selection that did survive
+      // is the reader's actual target — the title and byline sit outside the
+      // highlightable paragraphs, so they still select and copy natively.
       const focused = document.activeElement;
       if (
         focused instanceof HTMLInputElement ||
@@ -168,12 +212,44 @@ export function useHighlightPopover({
       ) {
         return;
       }
-      e.preventDefault();
-      void runCopy(text);
+      const selection = window.getSelection();
+      if (selection && !selection.isCollapsed) return;
+
+      if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+
+      // Each shortcut carries the same guard as the button it stands in for,
+      // so a key can never reach an action the toolbar is refusing to offer.
+      if (e.key === "c") {
+        e.preventDefault();
+        void runCopy(text);
+        return;
+      }
+      if (e.key === "n") {
+        if (!hasId) return;
+        e.preventDefault();
+        actionsRef.current.openNote();
+        return;
+      }
+      if (e.key === "d") {
+        if (!hasId || pending) return;
+        e.preventDefault();
+        // Undo and Delete are the same write; which one is on the toolbar
+        // depends only on whether this highlight was just made.
+        if (kind === "existing") actionsRef.current.deleteExisting();
+        else actionsRef.current.undo();
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        // There is nothing to undo on a highlight made earlier — Esc there
+        // just puts the toolbar away, which is what Esc does everywhere else.
+        if (kind === "new" && hasId && !pending) actionsRef.current.undo();
+        else setPopover(null);
+      }
     }
-    document.addEventListener("keydown", handleCopyShortcut);
-    return () => document.removeEventListener("keydown", handleCopyShortcut);
-  }, [popover, runCopy]);
+    document.addEventListener("keydown", handleShortcut);
+    return () => document.removeEventListener("keydown", handleShortcut);
+  }, [popover, pending, runCopy]);
 
   // <dialog> is driven imperatively (showModal/close) rather than via the
   // `open` attribute, per the element's own contract.
@@ -282,12 +358,18 @@ export function useHighlightPopover({
   // changes: the popover object is replaced once more when the created
   // highlight's id arrives, which would otherwise wipe the confirmation
   // mid-round-trip.
-  const copyLabel =
-    copyResult && copyResult.text === popover?.text
-      ? copyResult.ok
-        ? "Copied"
-        : "Failed"
-      : "Copy";
+  const copied = copyResult && copyResult.text === popover?.text;
+  const copyLabel = copied ? (
+    copyResult.ok ? (
+      "Copied"
+    ) : (
+      "Failed"
+    )
+  ) : (
+    <>
+      Copy<Hint>c</Hint>
+    </>
+  );
 
   const overlay = (
     <>
@@ -303,7 +385,7 @@ export function useHighlightPopover({
                 disabled={!popover.highlightId || pending}
                 className={POPOVER_BUTTON}
               >
-                Undo
+                Undo<Hint>esc</Hint>
               </button>
               <div className="w-px bg-border-strong" />
               <button
@@ -318,7 +400,7 @@ export function useHighlightPopover({
                 disabled={!popover.highlightId}
                 className={POPOVER_BUTTON}
               >
-                Note
+                Note<Hint>n</Hint>
               </button>
             </>
           ) : (
@@ -331,7 +413,7 @@ export function useHighlightPopover({
               </button>
               <div className="w-px bg-border-strong" />
               <button onClick={openNoteDialog} className={POPOVER_BUTTON}>
-                Note
+                Note<Hint>n</Hint>
               </button>
               <div className="w-px bg-border-strong" />
               <button
@@ -339,7 +421,7 @@ export function useHighlightPopover({
                 disabled={pending}
                 className={`${POPOVER_BUTTON} text-red-700`}
               >
-                Delete
+                Delete<Hint>d</Hint>
               </button>
             </>
           )}
@@ -357,6 +439,14 @@ export function useHighlightPopover({
         onClose={() => setNoteTarget(null)}
         onClick={(e) => {
           if (e.target === dialogRef.current) dialogRef.current?.close();
+        }}
+        // On the dialog rather than on the textarea so it still saves once
+        // focus has moved on to one of the buttons. Esc is left to the
+        // element's own handling, which closes without saving.
+        onKeyDown={(e) => {
+          if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || pending) return;
+          e.preventDefault();
+          handleSaveNoteDialog();
         }}
         className="m-auto w-[min(90vw,28rem)] rounded-lg border border-border-strong bg-background p-6 shadow-xl backdrop:bg-black/40"
       >
@@ -382,13 +472,19 @@ export function useHighlightPopover({
                 disabled={pending}
                 className="border border-foreground bg-foreground px-4 py-1.5 text-sm text-background disabled:opacity-50"
               >
-                {pending ? "Saving…" : "Save note"}
+                {pending ? (
+                  "Saving…"
+                ) : (
+                  <>
+                    Save note<Hint>{modifierLabel()}+Enter</Hint>
+                  </>
+                )}
               </button>
               <button
                 onClick={() => dialogRef.current?.close()}
                 className="border border-border-strong px-4 py-1.5 text-sm"
               >
-                Cancel
+                Cancel<Hint>esc</Hint>
               </button>
             </div>
           </div>
