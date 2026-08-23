@@ -193,6 +193,11 @@ differs.
 - **Reading progress is articles only.** Scroll depth is meaningless while a
   PDF is still painting pages in.
 - **PDF highlighting isn't tuned for mobile** yet, though PDFs do render.
+- **Mobile browser chrome stays put while reading.** The header, the progress
+  bar and the bottom tab bar are a fixed shell around one scrolling pane, so
+  they can't drift mid-scroll the way iOS moves `position: fixed` elements.
+  The cost is that the page itself never scrolls, so Safari's address bar no
+  longer collapses out of the way as you read.
 - **X (Twitter) URLs** are JS-rendered and block server-side scraping; use
   **Paste text** for tweets. Headless-browser import was tried and removed —
   it doesn't run on Vercel.

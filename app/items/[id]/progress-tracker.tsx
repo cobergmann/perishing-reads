@@ -1,7 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
 import { targetHighlightId } from "@/lib/highlight-anchor";
+import {
+  READER_STATUS_SLOT_ID,
+  READING_PROGRESS_SLOT_ID,
+} from "@/lib/reader-chrome";
+import { scrollRoot } from "@/lib/scroll-root";
 import { resetProgress, updateProgress } from "./actions";
 
 const HIDDEN_KEY = "reading-progress-hidden";
@@ -18,6 +24,10 @@ export function ProgressTracker({
 }) {
   const [percent, setPercent] = useState(initialProgress);
   const [hidden, setHidden] = useState(false);
+  const [slots, setSlots] = useState<{
+    status: HTMLElement | null;
+    progress: HTMLElement | null;
+  }>({ status: null, progress: null });
   const [, startTransition] = useTransition();
   const percentRef = useRef(initialProgress);
   const maxPercentRef = useRef(initialProgress);
@@ -29,7 +39,22 @@ export function ProgressTracker({
     setHidden(localStorage.getItem(HIDDEN_KEY) === "true");
   }, []);
 
+  // The header renders the reader's top chrome and leaves these two nodes
+  // empty for this component to fill (see lib/reader-chrome.ts). They exist
+  // from first paint, but only the client can see them, so the portals open
+  // on mount.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSlots({
+      status: document.getElementById(READER_STATUS_SLOT_ID),
+      progress: document.getElementById(READING_PROGRESS_SLOT_ID),
+    });
+  }, []);
+
+  useEffect(() => {
+    const scroller = scrollRoot();
+    if (!scroller) return;
+
     let saveTimeout: ReturnType<typeof setTimeout> | null = null;
     let restoreRafId: number | null = null;
 
@@ -81,24 +106,21 @@ export function ProgressTracker({
     }
 
     function measure() {
-      if (navigatingAway) {
+      if (navigatingAway || !scroller) {
         return { value: percentRef.current, maxScroll: 0 };
       }
 
-      const doc = document.documentElement;
-      const height = doc.scrollHeight;
-      const rawScrollY = window.scrollY;
-      // visualViewport.height stays stable across mobile address-bar
-      // collapse/expand, unlike window.innerHeight (which changes mid-scroll
-      // and would otherwise let a single address-bar event shrink maxScroll
-      // and inflate progress with no corresponding reader movement).
-      const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
-
-      const maxScroll = height - viewportHeight;
+      // The article scrolls inside the shell's scroller, not the document
+      // (see lib/scroll-root.ts). Reading the scroller's own geometry also
+      // makes the viewport height stable for free: it is a laid-out box, so
+      // it no longer changes mid-scroll the way window.innerHeight did as
+      // the mobile address bar collapsed — which used to shrink maxScroll
+      // and inflate progress with no reader movement behind it.
+      const maxScroll = scroller.scrollHeight - scroller.clientHeight;
       const value =
         maxScroll <= 0
           ? 100
-          : Math.min(100, Math.max(0, (rawScrollY / maxScroll) * 100));
+          : Math.min(100, Math.max(0, (scroller.scrollTop / maxScroll) * 100));
       percentRef.current = value;
       setPercent(value);
       maxPercentRef.current = Math.max(maxPercentRef.current, value);
@@ -117,7 +139,7 @@ export function ProgressTracker({
       let lastHeight = -1;
       let stableFrames = 0;
       function tick() {
-        const height = document.documentElement.scrollHeight;
+        const height = scroller?.scrollHeight ?? 0;
         if (height === lastHeight) {
           stableFrames++;
         } else {
@@ -138,7 +160,7 @@ export function ProgressTracker({
 
     // A URL naming a highlight is a request to go to that passage, which
     // beats resuming where reading left off. The reader has already scrolled
-    // there by now, so the `scrollY < 2` guard below would usually decline
+    // there by now, so the `scrollTop < 2` guard below would usually decline
     // anyway — but not for a highlight near the very top of the article,
     // which is exactly the case where the restore would have yanked the
     // reader away from what they clicked.
@@ -149,10 +171,10 @@ export function ProgressTracker({
       if (
         maxScroll > 0 &&
         initialProgress > 0 &&
-        window.scrollY < 2 &&
+        scroller.scrollTop < 2 &&
         !jumpingToHighlight
       ) {
-        window.scrollTo({ top: (initialProgress / 100) * maxScroll });
+        scroller.scrollTo({ top: (initialProgress / 100) * maxScroll });
       }
       measure();
       scheduleSave();
@@ -171,14 +193,14 @@ export function ProgressTracker({
       }
     }
 
-    window.addEventListener("scroll", onScroll, { passive: true });
+    scroller.addEventListener("scroll", onScroll, { passive: true });
     document.addEventListener("visibilitychange", onVisibilityChange);
     document.addEventListener("click", onLinkClick, true);
     window.addEventListener("popstate", markNavigatingAway);
 
     return () => {
       if (restoreRafId) cancelAnimationFrame(restoreRafId);
-      window.removeEventListener("scroll", onScroll);
+      scroller.removeEventListener("scroll", onScroll);
       document.removeEventListener("visibilitychange", onVisibilityChange);
       document.removeEventListener("click", onLinkClick, true);
       window.removeEventListener("popstate", markNavigatingAway);
@@ -203,7 +225,7 @@ export function ProgressTracker({
     percentRef.current = 0;
     savedRef.current = 0;
     setPercent(0);
-    window.scrollTo(0, 0);
+    scrollRoot()?.scrollTo(0, 0);
     startTransition(async () => {
       await resetProgress({ itemId });
     });
@@ -212,51 +234,81 @@ export function ProgressTracker({
   const rounded = Math.round(percent);
   const completed = rounded >= 100;
 
-  const resetButton = rounded > 0 && (
-    <button
-      onClick={handleReset}
-      aria-label="Reset reading progress"
-      title="Reset reading progress"
-      className="fixed top-12 right-3 z-40 text-xs text-muted underline underline-offset-2 hover:text-foreground sm:top-[7rem]"
-    >
-      Reset
-    </button>
-  );
-
-  if (hidden) {
+  // The same two controls are laid out twice: in the header's slim reader
+  // bar below sm:, and floating down the right-hand margin above it, where
+  // the header row is busy with the nav. Only one of the two is ever
+  // rendered at a given width — the other's container is display:none, so
+  // it is out of the accessibility tree rather than a duplicate button.
+  function toggleButton(className: string) {
+    if (hidden) {
+      return (
+        <button
+          onClick={toggleHidden}
+          aria-label="Show reading progress"
+          title="Show reading progress"
+          className={`h-2 w-2 shrink-0 rounded-full bg-border-strong opacity-50 hover:opacity-100 ${className}`}
+        />
+      );
+    }
     return (
       <button
         onClick={toggleHidden}
-        aria-label="Show reading progress"
-        title="Show reading progress"
-        className="fixed top-3 right-3 z-40 h-2 w-2 rounded-full bg-border-strong opacity-50 hover:opacity-100 sm:top-[4.5rem]"
-      />
+        aria-label="Hide reading progress"
+        title="Click to hide"
+        className={`border px-2 py-1 text-xs tracking-wide transition-colors ${
+          completed
+            ? "border-success bg-success-bg text-success"
+            : "border-border-strong bg-background text-muted hover:text-foreground"
+        } ${className}`}
+      >
+        {completed ? "✓ Completed" : `${rounded}%`}
+      </button>
+    );
+  }
+
+  function resetButton(className: string) {
+    if (hidden || rounded === 0) return null;
+    return (
+      <button
+        onClick={handleReset}
+        aria-label="Reset reading progress"
+        title="Reset reading progress"
+        className={`text-xs text-muted underline underline-offset-2 hover:text-foreground ${className}`}
+      >
+        Reset
+      </button>
     );
   }
 
   return (
     <>
-      <div className="fixed inset-x-0 top-0 z-40 h-[3px] bg-border">
-        <div
-          className={`h-full transition-[width] duration-150 ease-out ${
-            completed ? "bg-success" : "bg-foreground"
-          }`}
-          style={{ width: `${percent}%` }}
-        />
+      {slots.progress &&
+        !hidden &&
+        createPortal(
+          <div className="h-full bg-border">
+            <div
+              className={`h-full transition-[width] duration-150 ease-out ${
+                completed ? "bg-success" : "bg-foreground"
+              }`}
+              style={{ width: `${percent}%` }}
+            />
+          </div>,
+          slots.progress,
+        )}
+
+      {slots.status &&
+        createPortal(
+          <>
+            {resetButton("")}
+            {toggleButton("")}
+          </>,
+          slots.status,
+        )}
+
+      <div className="hidden sm:contents">
+        {toggleButton("fixed top-[5.5rem] right-3 z-40")}
+        {resetButton("fixed top-[8rem] right-3 z-40")}
       </div>
-      <button
-        onClick={toggleHidden}
-        aria-label="Hide reading progress"
-        title="Click to hide"
-        className={`fixed top-3 right-3 z-40 border px-2 py-1 text-xs tracking-wide transition-colors sm:top-[4.5rem] ${
-          completed
-            ? "border-success bg-success-bg text-success"
-            : "border-border-strong bg-background text-muted hover:text-foreground"
-        }`}
-      >
-        {completed ? "✓ Completed" : `${rounded}%`}
-      </button>
-      {resetButton}
     </>
   );
 }

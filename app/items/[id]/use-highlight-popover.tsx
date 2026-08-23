@@ -10,6 +10,7 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import { copyText } from "@/lib/clipboard";
+import { scrollRoot } from "@/lib/scroll-root";
 import { createHighlight, deleteHighlight, updateHighlightNote } from "./actions";
 
 // The highlight interaction, shared by both readers.
@@ -111,14 +112,16 @@ export function useHighlightPopover({
   // jitter without swallowing an intentional scroll.
   useEffect(() => {
     if (!popover) return;
-    const startScrollY = window.scrollY;
+    const scroller = scrollRoot();
+    if (!scroller) return;
+    const startScrollTop = scroller.scrollTop;
     function handleScroll() {
-      if (Math.abs(window.scrollY - startScrollY) > 4) {
+      if (Math.abs((scroller?.scrollTop ?? 0) - startScrollTop) > 4) {
         setPopover(null);
       }
     }
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    return () => window.removeEventListener("scroll", handleScroll);
+    scroller.addEventListener("scroll", handleScroll, { passive: true });
+    return () => scroller.removeEventListener("scroll", handleScroll);
   }, [popover]);
 
   useLayoutEffect(() => {

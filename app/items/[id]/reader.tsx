@@ -161,11 +161,11 @@ export function Reader({
 
   // Arriving from the All Highlights page, the URL names a highlight to jump
   // to. The browser's own fragment scrolling only covers a full page load,
-  // and even there it stops the highlight's top edge under the sticky
-  // header — a client-side <Link> navigation does no scrolling at all,
-  // which left the reader at the top of the article with nothing to say
-  // where the highlight was. Doing it here covers both, and can centre the
-  // passage rather than tucking it under the header.
+  // and even there it stops the highlight's top edge hard against the top
+  // of the scroller — a client-side <Link> navigation does no scrolling at
+  // all, which left the reader at the top of the article with nothing to
+  // say where the highlight was. Doing it here covers both, and can centre
+  // the passage rather than leaving it against the edge.
   //
   // Mount and hashchange only: a router.refresh() after saving a highlight
   // must not drag the reader back to whatever the URL still points at.

@@ -11,14 +11,17 @@ const SIDE_TABS = [
 // Bottom tab bar shown below sm: in place of the top nav's links, which
 // hide themselves at that width (see nav-user.tsx) — Account isn't here
 // since ProfileMenu (top-right) stays visible at every width instead.
-// Height plus the safe-area inset is mirrored in the root layout's bottom
-// padding so page content never sits under it.
+//
+// The bottom row of the app shell (see lib/scroll-root.ts): a real row
+// under the scroller rather than a `fixed` overlay, so it occupies its own
+// space — page content can't run under it, and it can't be left behind
+// mid-scroll the way iOS leaves fixed elements behind.
 export function MobileNav() {
   const pathname = usePathname();
 
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-30 flex items-center border-t border-border bg-background pb-[env(safe-area-inset-bottom)] sm:hidden"
+      className="relative z-30 flex shrink-0 items-center border-t border-border bg-background pb-[env(safe-area-inset-bottom)] sm:hidden"
       aria-label="Primary"
     >
       <SideTab {...SIDE_TABS[0]} active={pathname === "/"} />
@@ -69,7 +72,7 @@ function SideTab({
 export function MobileNavFallback() {
   return (
     <div
-      className="fixed inset-x-0 bottom-0 z-30 h-14 border-t border-border bg-background pb-[env(safe-area-inset-bottom)] sm:hidden"
+      className="relative z-30 h-14 shrink-0 border-t border-border bg-background pb-[env(safe-area-inset-bottom)] sm:hidden"
       aria-hidden
     />
   );
