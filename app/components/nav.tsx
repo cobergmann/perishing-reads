@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getProfile } from "@/lib/profile";
 import { getClaims } from "@/lib/supabase/dal";
-import { NavLinks, ProfileMenu } from "./nav-user";
+import { NavLinks, ProfileMenu, HeaderShell } from "./nav-user";
 import { MobileNav } from "./mobile-nav";
 
 // The header chrome needs nothing from Supabase or the database, so it must
@@ -15,7 +15,7 @@ import { MobileNav } from "./mobile-nav";
 // Resolving the boundary can't reflow the page below it.
 export function Nav({ children }: { children: React.ReactNode }) {
   return (
-    <header className="sticky top-0 z-30 border-b border-border bg-background">
+    <HeaderShell>
       <div className="mx-auto flex max-w-3xl items-center justify-between px-6 py-4">
         <Link
           href="/"
@@ -25,7 +25,7 @@ export function Nav({ children }: { children: React.ReactNode }) {
         </Link>
         <nav className="flex h-11 items-center gap-6 text-sm">{children}</nav>
       </div>
-    </header>
+    </HeaderShell>
   );
 }
 
