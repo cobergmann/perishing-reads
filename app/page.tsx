@@ -105,7 +105,7 @@ async function LibraryContent({
         <select
           name="source"
           defaultValue={source}
-          className="border border-border-strong bg-transparent px-3 py-1.5 focus:outline-none focus:border-foreground"
+          className="flex-1 min-w-[8rem] border border-border-strong bg-transparent px-3 py-1.5 focus:outline-none focus:border-foreground"
         >
           <option value="">All sources</option>
           {SOURCE_VALUES.map((s) => (
@@ -117,7 +117,7 @@ async function LibraryContent({
         <select
           name="author"
           defaultValue={author}
-          className="border border-border-strong bg-transparent px-3 py-1.5 focus:outline-none focus:border-foreground"
+          className="flex-1 min-w-[8rem] border border-border-strong bg-transparent px-3 py-1.5 focus:outline-none focus:border-foreground"
         >
           <option value="">All authors</option>
           {authors.map((a) => (

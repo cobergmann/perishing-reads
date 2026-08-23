@@ -86,7 +86,7 @@ export function ProfileMenu({
         aria-label="Open profile menu"
         aria-haspopup="menu"
         aria-expanded={open}
-        className="flex h-8 w-8 items-center justify-center rounded-full border border-border-strong bg-background text-xs font-medium text-foreground hover:border-foreground"
+        className="flex h-11 w-11 items-center justify-center rounded-full border border-border-strong bg-background text-xs font-medium text-foreground hover:border-foreground"
       >
         {initials}
       </button>

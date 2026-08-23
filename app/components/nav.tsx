@@ -8,9 +8,10 @@ import { NavLinks, ProfileMenu } from "./nav-user";
 // live at the top of the root layout and held back the whole document,
 // <head> included, until the profile query came back.
 //
-// The nav row is pinned to h-8 (the avatar's height) so the header measures
-// the same whether it is showing the fallback, the signed-in controls or the
-// sign-in link. Resolving the boundary can't reflow the page below it.
+// The nav row is pinned to h-11 (the avatar's height — a 44px square, the
+// minimum recommended touch target) so the header measures the same whether
+// it is showing the fallback, the signed-in controls or the sign-in link.
+// Resolving the boundary can't reflow the page below it.
 export function Nav({ children }: { children: React.ReactNode }) {
   return (
     <header className="sticky top-0 z-30 border-b border-border bg-background">
@@ -21,7 +22,7 @@ export function Nav({ children }: { children: React.ReactNode }) {
         >
           Perishing Reads
         </Link>
-        <nav className="flex h-8 items-center gap-6 text-sm">{children}</nav>
+        <nav className="flex h-11 items-center gap-6 text-sm">{children}</nav>
       </div>
     </header>
   );
@@ -30,7 +31,7 @@ export function Nav({ children }: { children: React.ReactNode }) {
 export function NavUserFallback() {
   return (
     <div
-      className="h-8 w-8 shrink-0 rounded-full border border-border"
+      className="h-11 w-11 shrink-0 rounded-full border border-border"
       aria-hidden
     />
   );
