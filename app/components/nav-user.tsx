@@ -7,6 +7,7 @@ import { signOut } from "@/app/auth/actions";
 
 const links = [
   { href: "/", label: "Library" },
+  { href: "/add", label: "Add" },
   { href: "/highlights", label: "All Highlights" },
 ];
 
@@ -17,11 +18,14 @@ export type ProfileMenuProps = {
   lastName: string | null;
 };
 
+// Hidden below sm: — Library, Add and Highlights move into the bottom tab
+// bar there instead (see mobile-nav.tsx); ProfileMenu stays visible at
+// every width, unlike this.
 export function NavLinks() {
   const pathname = usePathname();
 
   return (
-    <>
+    <div className="hidden items-center gap-6 sm:flex">
       {links.map((link) => {
         const active =
           link.href === "/"
@@ -41,7 +45,7 @@ export function NavLinks() {
           </Link>
         );
       })}
-    </>
+    </div>
   );
 }
 

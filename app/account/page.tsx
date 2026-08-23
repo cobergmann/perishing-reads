@@ -3,7 +3,6 @@ import { getClaims, requireUserId } from "@/lib/supabase/dal";
 import { getProfile } from "@/lib/profile";
 import { SkeletonBlock } from "@/app/components/skeleton";
 import { UsernameField } from "@/app/signup/username-field";
-import { signOut } from "@/app/auth/actions";
 import { checkUsernameAvailableForAccount, updateAccount } from "./actions";
 
 export default function AccountPage(props: PageProps<"/account">) {
@@ -17,21 +16,6 @@ export default function AccountPage(props: PageProps<"/account">) {
       <Suspense fallback={<AccountSkeleton />}>
         <AccountForm searchParams={props.searchParams} />
       </Suspense>
-
-      {/* Reachable from the top nav's profile menu at sm: and up, but that
-          menu is hidden below sm: in favour of the bottom tab bar — this is
-          the only way to sign out on mobile, so it doesn't wait on the
-          account-data Suspense boundary above. */}
-      <div className="border-t border-border pt-6">
-        <form action={signOut}>
-          <button
-            type="submit"
-            className="w-full border border-border-strong px-4 py-2 text-sm"
-          >
-            Sign out
-          </button>
-        </form>
-      </div>
     </div>
   );
 }
