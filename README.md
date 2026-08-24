@@ -52,9 +52,20 @@ only moment there is a highlight to act on. Note that `d` deletes the whole
 highlight, note and all — a note has no separate delete of its own; clearing
 the text and saving is how you remove one.
 
-**Finding things again.** `/highlights` lists every highlight across every
-item. Clicking one opens that item, scrolls the passage into view and pulses
-it briefly — in a PDF as well as an article.
+**Finding things again.** `/highlights` collects every highlight across every
+item, grouped under the article it came from — most recently highlighted
+article first, and within each one in reading order rather than the order the
+passages were captured in. A dropdown narrows the page to a single article.
+Clicking a quote opens that item, scrolls the passage into view and pulses it
+briefly — in a PDF as well as an article.
+
+**Copy**, **Add note**/**Edit note** and **Delete** sit under every highlight
+there, doing the same thing as the reader's toolbar without the trip back into
+the article; the copy carries the article title with it, since a passage pasted
+somewhere else with no source is the thing you end up hunting for later. Ten
+articles' worth of highlights load at a time, with **Load more articles**
+below them — the page is cut by article rather than by highlight so a piece is
+never split across the boundary.
 
 ### PDFs
 
