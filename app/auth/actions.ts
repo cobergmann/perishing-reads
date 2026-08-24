@@ -3,10 +3,14 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { Prisma } from "@prisma/client";
 import { createClient } from "@/lib/supabase/server";
 import { createProfile, isUsernameAvailable } from "@/lib/profile";
 import { validateUsername } from "@/lib/username";
+import {
+  readProfileFields,
+  redirectWithError,
+  withUsernameConflict,
+} from "@/lib/profile-form";
 
 export async function checkUsernameAvailable(username: string): Promise<boolean> {
   const trimmed = username.trim();
@@ -15,37 +19,25 @@ export async function checkUsernameAvailable(username: string): Promise<boolean>
 }
 
 export async function signInWithPassword(formData: FormData) {
-  const email = (formData.get("email") as string).trim();
-  const password = formData.get("password") as string;
+  const email = String(formData.get("email") ?? "").trim();
+  const password = String(formData.get("password") ?? "");
 
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword({ email, password });
 
-  if (error) {
-    redirect(`/login?error=${encodeURIComponent(error.message)}`);
-  }
+  if (error) redirectWithError("/login", error.message);
 
   revalidatePath("/", "layout");
   redirect("/");
 }
 
 export async function signUpWithPassword(formData: FormData) {
-  const email = (formData.get("email") as string).trim();
-  const password = formData.get("password") as string;
-  const username = (formData.get("username") as string).trim();
-  const firstName = (formData.get("firstName") as string).trim();
-  const lastName = (formData.get("lastName") as string).trim();
-
-  const usernameError = validateUsername(username);
-  if (usernameError) {
-    redirect(`/signup?error=${encodeURIComponent(usernameError)}`);
-  }
-  if (!firstName || !lastName) {
-    redirect(`/signup?error=${encodeURIComponent("First and last name are required.")}`);
-  }
-  if (!(await isUsernameAvailable(username))) {
-    redirect(`/signup?error=${encodeURIComponent("That username is already taken.")}`);
-  }
+  const email = String(formData.get("email") ?? "").trim();
+  const password = String(formData.get("password") ?? "");
+  const { username, firstName, lastName } = await readProfileFields(
+    formData,
+    "/signup",
+  );
 
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signUp({
@@ -54,21 +46,15 @@ export async function signUpWithPassword(formData: FormData) {
     options: { data: { first_name: firstName, last_name: lastName } },
   });
 
-  if (error) {
-    redirect(`/signup?error=${encodeURIComponent(error.message)}`);
-  }
-  if (!data.user) {
-    redirect(`/signup?error=${encodeURIComponent("Could not create account.")}`);
-  }
+  if (error) redirectWithError("/signup", error.message);
+  if (!data.user) redirectWithError("/signup", "Could not create account.");
 
-  try {
-    await createProfile({ id: data.user.id, username, firstName, lastName });
-  } catch (err) {
-    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
-      redirect(`/signup?error=${encodeURIComponent("That username is already taken.")}`);
-    }
-    throw err;
-  }
+  // Read out here rather than inside the closure below: narrowing on a
+  // property does not survive into a callback.
+  const id = data.user.id;
+  await withUsernameConflict("/signup", () =>
+    createProfile({ id, username, firstName, lastName }),
+  );
 
   if (!data.session) {
     redirect(
@@ -90,7 +76,7 @@ export async function signInWithGoogle() {
   });
 
   if (error || !data.url) {
-    redirect(`/login?error=${encodeURIComponent(error?.message ?? "Could not sign in with Google.")}`);
+    redirectWithError("/login", error?.message ?? "Could not sign in with Google.");
   }
 
   redirect(data.url);

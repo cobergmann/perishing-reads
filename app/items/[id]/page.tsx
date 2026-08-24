@@ -7,15 +7,7 @@ import { PdfReader } from "./pdf-reader";
 import { ProgressTracker } from "./progress-tracker";
 import { requireUserId } from "@/lib/supabase/dal";
 import { createPdfReadUrl } from "@/lib/storage";
-
-const SOURCE_LABELS: Record<string, string> = {
-  SUBSTACK: "Substack",
-  X: "X (Twitter)",
-  ARTICLE: "Article",
-  BOOK: "Book",
-  PDF: "PDF",
-  OTHER: "Other",
-};
+import { SOURCE_LABELS } from "@/lib/sources";
 
 export default async function ItemPage(props: PageProps<"/items/[id]">) {
   const userId = await requireUserId();
@@ -64,7 +56,7 @@ export default async function ItemPage(props: PageProps<"/items/[id]">) {
           </p>
         )}
         <p className="mt-2 text-xs tracking-wide text-muted uppercase">
-          {SOURCE_LABELS[item.source] ?? item.source}
+          {SOURCE_LABELS[item.source]}
           {item.pageCount !== null && (
             <>{` · ${item.pageCount} page${item.pageCount === 1 ? "" : "s"}`}</>
           )}

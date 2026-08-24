@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { deleteItem } from "@/app/actions";
 import { resetProgress } from "@/app/items/[id]/actions";
+import { useDismissable } from "@/lib/use-dismissable";
+import { BUTTON_DANGER, BUTTON_SECONDARY } from "./ui";
 
 export function ItemActionsMenu({
   itemId,
@@ -20,28 +22,11 @@ export function ItemActionsMenu({
   const containerRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
 
-  useEffect(() => {
-    if (!open) return;
-
-    function handlePointerDown(e: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false);
-        setConfirming(false);
-      }
-    }
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        setOpen(false);
-        setConfirming(false);
-      }
-    }
-    document.addEventListener("mousedown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [open]);
+  const close = useCallback(() => {
+    setOpen(false);
+    setConfirming(false);
+  }, []);
+  useDismissable(open, containerRef, close);
 
   function handleDelete() {
     startTransition(async () => {
@@ -88,7 +73,7 @@ export function ItemActionsMenu({
                   type="button"
                   onClick={handleDelete}
                   disabled={pending}
-                  className="border border-red-700 bg-red-700 px-2 py-1 text-xs text-white disabled:opacity-50"
+                  className={`px-2 py-1 text-xs ${BUTTON_DANGER}`}
                 >
                   {pending ? "Deleting…" : "Delete"}
                 </button>
@@ -96,7 +81,7 @@ export function ItemActionsMenu({
                   type="button"
                   onClick={() => setConfirming(false)}
                   disabled={pending}
-                  className="border border-border-strong px-2 py-1 text-xs"
+                  className={`px-2 py-1 text-xs ${BUTTON_SECONDARY}`}
                 >
                   Cancel
                 </button>
@@ -119,7 +104,7 @@ export function ItemActionsMenu({
                 type="button"
                 role="menuitem"
                 onClick={() => setConfirming(true)}
-                className="block w-full px-3 py-2 text-left text-sm text-red-700 hover:underline"
+                className="block w-full px-3 py-2 text-left text-sm text-danger hover:underline"
               >
                 Delete article
               </button>

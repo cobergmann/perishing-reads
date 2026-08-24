@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { validateUsername } from "@/lib/username";
+import { FIELD, LABEL } from "@/app/components/ui";
 
 export function UsernameField({
   initialValue = "",
@@ -34,7 +35,7 @@ export function UsernameField({
 
   return (
     <div>
-      <label htmlFor="username" className="block text-sm text-muted">
+      <label htmlFor="username" className={LABEL}>
         Username
       </label>
       <input
@@ -45,7 +46,7 @@ export function UsernameField({
         autoComplete="off"
         value={value}
         onChange={(e) => setValue(e.target.value)}
-        className="mt-1 w-full border border-border-strong bg-transparent px-3 py-2 focus:outline-none focus:border-foreground"
+        className={`mt-1 ${FIELD}`}
       />
       <p className="mt-1 text-xs">
         {trimmed && formatError && <span className="text-muted">{formatError}</span>}

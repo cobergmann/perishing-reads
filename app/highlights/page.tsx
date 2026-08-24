@@ -3,6 +3,8 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { SkeletonBlock, SkeletonRows } from "@/app/components/skeleton";
 import { requireUserId } from "@/lib/supabase/dal";
+import { stringParam } from "@/lib/search-params";
+import { BUTTON_PRIMARY, FILTER_FIELD, PageHeading } from "@/app/components/ui";
 import { HighlightCard } from "./highlight-card";
 
 // Paged by article, not by highlight, so a piece is never split across the
@@ -15,12 +17,9 @@ const MAX_ARTICLES = 200;
 export default function HighlightsPage(props: PageProps<"/highlights">) {
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-reading">All Highlights</h1>
-        <p className="mt-1 text-sm text-muted">
-          Everything you&rsquo;ve highlighted, across everything you&rsquo;ve read.
-        </p>
-      </div>
+      <PageHeading title="All Highlights">
+        Everything you&rsquo;ve highlighted, across everything you&rsquo;ve read.
+      </PageHeading>
 
       <Suspense fallback={<HighlightsSkeleton />}>
         <HighlightsContent searchParams={props.searchParams} />
@@ -47,7 +46,7 @@ async function HighlightsContent({
 }) {
   const userId = await requireUserId();
   const sp = await searchParams;
-  const itemFilter = typeof sp.item === "string" ? sp.item : "";
+  const itemFilter = stringParam(sp, "item");
   const shown = parseShown(sp.articles);
 
   // One row per article, not per highlight, so it's small enough to fetch
@@ -133,7 +132,7 @@ async function HighlightsContent({
             name="item"
             defaultValue={itemFilter}
             aria-label="Filter by article"
-            className="flex-1 min-w-[12rem] border border-border-strong bg-transparent px-3 py-1.5 focus:outline-none focus:border-foreground"
+            className={`min-w-[12rem] ${FILTER_FIELD}`}
           >
             <option value="">All articles</option>
             {byTitle.map((a) => (
@@ -144,7 +143,7 @@ async function HighlightsContent({
           </select>
           <button
             type="submit"
-            className="border border-foreground bg-foreground px-3 py-1.5 text-background"
+            className={`px-3 py-1.5 ${BUTTON_PRIMARY}`}
           >
             Filter
           </button>

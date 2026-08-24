@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Fragment,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -12,6 +13,7 @@ import {
 import { useRouter } from "next/navigation";
 import { copyText } from "@/lib/clipboard";
 import { scrollRoot } from "@/lib/scroll-root";
+import { BUTTON_PRIMARY, BUTTON_SECONDARY, FIELD } from "@/app/components/ui";
 import { createHighlight, deleteHighlight, updateHighlightNote } from "./actions";
 
 // The highlight interaction, shared by both readers.
@@ -32,6 +34,17 @@ type PopoverState =
   | { kind: "existing"; highlightId: string; text: string; anchor: DOMRect };
 
 type NoteTarget = { highlightId: string; text: string };
+
+// One button on the toolbar. `wide` is the fixed-width Copy button; `danger`
+// is Delete.
+type PopoverAction = {
+  key: string;
+  label: ReactNode;
+  onClick: () => void;
+  disabled?: boolean;
+  wide?: boolean;
+  danger?: boolean;
+};
 
 // Copy is the one action here that reports back in place rather than by
 // closing, so the button carries a little state of its own. It records which
@@ -304,10 +317,12 @@ export function useHighlightPopover({
     setPopover({ kind: "existing", highlightId, text: info.text, anchor });
   }
 
-  function handleUndo() {
-    if (popover?.kind !== "new" || !popover.highlightId) return;
-    const highlightId = popover.highlightId;
-    onUndo?.();
+  // Undo and Delete are the same write. They differ only in which toolbar
+  // offers them and in how the reader takes its own copy off the screen
+  // before the round trip — an article restyles a <mark>, a PDF drops the
+  // boxes it drew.
+  function removeHighlight(highlightId: string, takeOffScreen: () => void) {
+    takeOffScreen();
     setPopover(null);
     startTransition(async () => {
       try {
@@ -318,18 +333,15 @@ export function useHighlightPopover({
     });
   }
 
+  function handleUndo() {
+    if (popover?.kind !== "new" || !popover.highlightId) return;
+    removeHighlight(popover.highlightId, () => onUndo?.());
+  }
+
   function handleDeleteExisting() {
     if (popover?.kind !== "existing") return;
     const highlightId = popover.highlightId;
-    onDeleteExisting?.(highlightId);
-    setPopover(null);
-    startTransition(async () => {
-      try {
-        await deleteHighlight({ highlightId });
-      } finally {
-        router.refresh();
-      }
-    });
+    removeHighlight(highlightId, () => onDeleteExisting?.(highlightId));
   }
 
   function openNoteDialog() {
@@ -371,6 +383,40 @@ export function useHighlightPopover({
     </>
   );
 
+  // Undo · Copy · Note on a highlight just made, Copy · Note · Delete on one
+  // opened by tapping. Described rather than written out twice so the
+  // dividers between them can't be miscounted, and so each button's disabled
+  // rule sits beside the shortcut carrying the same rule.
+  const actions: PopoverAction[] = !popover
+    ? []
+    : popover.kind === "new"
+      ? [
+          {
+            key: "undo",
+            label: <>Undo<Hint>esc</Hint></>,
+            onClick: handleUndo,
+            disabled: !popover.highlightId || pending,
+          },
+          { key: "copy", label: copyLabel, onClick: () => runCopy(popover.text), wide: true },
+          {
+            key: "note",
+            label: <>Note<Hint>n</Hint></>,
+            onClick: openNoteDialog,
+            disabled: !popover.highlightId,
+          },
+        ]
+      : [
+          { key: "copy", label: copyLabel, onClick: () => runCopy(popover.text), wide: true },
+          { key: "note", label: <>Note<Hint>n</Hint></>, onClick: openNoteDialog },
+          {
+            key: "delete",
+            label: <>Delete<Hint>d</Hint></>,
+            onClick: handleDeleteExisting,
+            disabled: pending,
+            danger: true,
+          },
+        ];
+
   const overlay = (
     <>
       {popover && (
@@ -378,53 +424,20 @@ export function useHighlightPopover({
           ref={popoverRef}
           className="fixed z-50 flex overflow-hidden rounded-md border border-border-strong bg-background shadow-lg"
         >
-          {popover.kind === "new" ? (
-            <>
+          {actions.map((action, i) => (
+            <Fragment key={action.key}>
+              {i > 0 && <div className="w-px bg-border-strong" />}
               <button
-                onClick={handleUndo}
-                disabled={!popover.highlightId || pending}
-                className={POPOVER_BUTTON}
+                onClick={action.onClick}
+                disabled={action.disabled}
+                className={`${action.wide ? COPY_BUTTON : POPOVER_BUTTON} ${
+                  action.danger ? "text-danger" : ""
+                }`}
               >
-                Undo<Hint>esc</Hint>
+                {action.label}
               </button>
-              <div className="w-px bg-border-strong" />
-              <button
-                onClick={() => runCopy(popover.text)}
-                className={COPY_BUTTON}
-              >
-                {copyLabel}
-              </button>
-              <div className="w-px bg-border-strong" />
-              <button
-                onClick={openNoteDialog}
-                disabled={!popover.highlightId}
-                className={POPOVER_BUTTON}
-              >
-                Note<Hint>n</Hint>
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                onClick={() => runCopy(popover.text)}
-                className={COPY_BUTTON}
-              >
-                {copyLabel}
-              </button>
-              <div className="w-px bg-border-strong" />
-              <button onClick={openNoteDialog} className={POPOVER_BUTTON}>
-                Note<Hint>n</Hint>
-              </button>
-              <div className="w-px bg-border-strong" />
-              <button
-                onClick={handleDeleteExisting}
-                disabled={pending}
-                className={`${POPOVER_BUTTON} text-red-700`}
-              >
-                Delete<Hint>d</Hint>
-              </button>
-            </>
-          )}
+            </Fragment>
+          ))}
         </div>
       )}
 
@@ -467,13 +480,13 @@ export function useHighlightPopover({
               // text-base (16px), not text-sm: iOS Safari auto-zooms the
               // page on focus for any input under 16px and doesn't zoom
               // back out on its own (confirmed on-device).
-              className="w-full border border-border-strong bg-transparent px-3 py-2 text-base focus:outline-none focus:border-foreground"
+              className={`${FIELD} text-base`}
             />
             <div className="flex gap-3">
               <button
                 onClick={handleSaveNoteDialog}
                 disabled={pending}
-                className="border border-foreground bg-foreground px-4 py-1.5 text-sm text-background disabled:opacity-50"
+                className={`px-4 py-1.5 text-sm ${BUTTON_PRIMARY}`}
               >
                 {pending ? (
                   "Saving…"
@@ -485,7 +498,7 @@ export function useHighlightPopover({
               </button>
               <button
                 onClick={() => dialogRef.current?.close()}
-                className="border border-border-strong px-4 py-1.5 text-sm"
+                className={`px-4 py-1.5 text-sm ${BUTTON_SECONDARY}`}
               >
                 Cancel<Hint>esc</Hint>
               </button>
@@ -496,5 +509,5 @@ export function useHighlightPopover({
     </>
   );
 
-  return { pending, createAndShow, showExisting, dismiss: () => setPopover(null), overlay };
+  return { pending, createAndShow, showExisting, overlay };
 }

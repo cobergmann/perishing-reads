@@ -87,8 +87,9 @@ Two consequences worth knowing:
 - **A highlight is stored as offsets into that text**, the same as an
   article's. The stored text and the offsets a selection produces therefore
   have to be derived identically or every highlight would land on the wrong
-  words. `npm run check:pdf-text` guards that invariant — worth running if
-  you touch `lib/pdf-text.ts`.
+  words. `npm run check:pdf-text` runs just the checks that guard that
+  invariant — worth running on its own if you touch `lib/pdf-text.ts`, though
+  `npm test` covers them too.
 
 Pages render lazily and are released once well out of view: an A4 page at 2×
 device pixel ratio is roughly 12MB of canvas, so rendering a whole paper
@@ -127,6 +128,28 @@ Then open [http://localhost:3000](http://localhost:3000) and sign up.
 fonts, cmaps, wasm) into `public/pdfjs/`, which is gitignored. They're copied
 rather than committed so they can't drift from the installed `pdfjs-dist`
 version — a worker from a different version fails at runtime.
+
+### Checks
+
+```bash
+npm test
+```
+
+```bash
+npm run typecheck
+```
+
+```bash
+npm run lint
+```
+
+`npm test` runs the suite in `test/` on Node's own test runner — no test
+framework is installed, and `tsx` (already a dependency) is what lets it read
+the TypeScript directly. It covers the logic that can be exercised without a
+browser: the PDF text assembly, article extraction, and the segment-and-mark
+building that turns stored offsets into the HTML a reader sees. Anything that
+needs a real selection, a rendered PDF page or a database is not in there and
+still has to be tried in the app.
 
 ### Which database to point at
 

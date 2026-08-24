@@ -5,6 +5,7 @@
 // to the spans a user actually selects and to the rectangles a highlight is
 // painted with.
 
+import { clamp } from "@/lib/clamp";
 import { assemblePage, type PieceRange, type TextPiece } from "@/lib/pdf-text";
 
 export type PageTextMap = {
@@ -31,10 +32,6 @@ export function buildPageTextMap(textLayerEl: HTMLElement): PageTextMap {
   }));
   const { text, ranges } = assemblePage(pieces);
   return { spans, ranges, text };
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, value));
 }
 
 // How far into a span's own text a DOM position sits. A selection endpoint
@@ -77,12 +74,6 @@ export function offsetAtPoint(
 
   const range = map.ranges[index];
   return clamp(range.start + charOffsetWithinSpan(span, node, offset), range.start, range.end);
-}
-
-// The last position on the page, used when a selection runs off the end of
-// one page and onto the next.
-export function endOfPage(map: PageTextMap): number {
-  return map.text.length;
 }
 
 export type PaintRect = { top: number; left: number; width: number; height: number };

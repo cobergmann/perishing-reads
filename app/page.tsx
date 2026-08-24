@@ -5,17 +5,9 @@ import type { SourceType } from "@prisma/client";
 import { ItemActionsMenu } from "@/app/components/item-actions-menu";
 import { SkeletonBlock, SkeletonRows } from "@/app/components/skeleton";
 import { requireUserId } from "@/lib/supabase/dal";
-
-const SOURCE_LABELS: Record<SourceType, string> = {
-  SUBSTACK: "Substack",
-  X: "X (Twitter)",
-  ARTICLE: "Article",
-  BOOK: "Book",
-  PDF: "PDF",
-  OTHER: "Other",
-};
-
-const SOURCE_VALUES = Object.keys(SOURCE_LABELS) as SourceType[];
+import { SOURCE_LABELS, SOURCE_VALUES } from "@/lib/sources";
+import { stringParam } from "@/lib/search-params";
+import { BUTTON_PRIMARY, FILTER_FIELD, PageHeading } from "@/app/components/ui";
 
 // The heading and the Add link know nothing about the user, so they render
 // into the static shell. Reading searchParams or hitting the database up here
@@ -24,12 +16,9 @@ const SOURCE_VALUES = Object.keys(SOURCE_LABELS) as SourceType[];
 export default function LibraryPage(props: PageProps<"/">) {
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-reading">Library</h1>
-        <p className="mt-1 text-sm text-muted">
-          Everything you&rsquo;ve brought in to read.
-        </p>
-      </div>
+      <PageHeading title="Library">
+        Everything you&rsquo;ve brought in to read.
+      </PageHeading>
 
       <Suspense fallback={<LibrarySkeleton />}>
         <LibraryContent searchParams={props.searchParams} />
@@ -56,9 +45,9 @@ async function LibraryContent({
 }) {
   const userId = await requireUserId();
   const sp = await searchParams;
-  const q = typeof sp.q === "string" ? sp.q.trim() : "";
-  const source = typeof sp.source === "string" ? sp.source : "";
-  const author = typeof sp.author === "string" ? sp.author : "";
+  const q = stringParam(sp, "q").trim();
+  const source = stringParam(sp, "source");
+  const author = stringParam(sp, "author");
 
   const [items, authors] = await Promise.all([
     prisma.item.findMany({
@@ -92,12 +81,12 @@ async function LibraryContent({
           name="q"
           defaultValue={q}
           placeholder="Search titles…"
-          className="flex-1 min-w-[10rem] border border-border-strong bg-transparent px-3 py-1.5 focus:outline-none focus:border-foreground"
+          className={`min-w-[10rem] ${FILTER_FIELD}`}
         />
         <select
           name="source"
           defaultValue={source}
-          className="flex-1 min-w-[8rem] border border-border-strong bg-transparent px-3 py-1.5 focus:outline-none focus:border-foreground"
+          className={`min-w-[8rem] ${FILTER_FIELD}`}
         >
           <option value="">All sources</option>
           {SOURCE_VALUES.map((s) => (
@@ -109,7 +98,7 @@ async function LibraryContent({
         <select
           name="author"
           defaultValue={author}
-          className="flex-1 min-w-[8rem] border border-border-strong bg-transparent px-3 py-1.5 focus:outline-none focus:border-foreground"
+          className={`min-w-[8rem] ${FILTER_FIELD}`}
         >
           <option value="">All authors</option>
           {authors.map((a) => (
@@ -120,7 +109,7 @@ async function LibraryContent({
         </select>
         <button
           type="submit"
-          className="border border-foreground bg-foreground px-3 py-1.5 text-background"
+          className={`px-3 py-1.5 ${BUTTON_PRIMARY}`}
         >
           Filter
         </button>

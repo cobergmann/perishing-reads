@@ -3,6 +3,7 @@ import type { Highlight } from "@prisma/client";
 import type { Block, BlockType, Formatting, InlineSpan } from "./formatting";
 import { ArticleImage } from "@/app/items/[id]/article-image";
 import { highlightAnchorId } from "./highlight-anchor";
+import { clamp } from "./clamp";
 
 const IMAGE_PATTERN = /^!\[([^\]]*)\]\((.+)\)$/;
 
@@ -15,10 +16,6 @@ type FinalSegment = {
   italic?: boolean;
   href?: string;
 };
-
-function clamp(n: number, min: number, max: number) {
-  return Math.max(min, Math.min(max, n));
-}
 
 // Splits a paragraph's text into the smallest set of runs across which both
 // the active highlights and the active formatting marks (bold/italic/link)
@@ -145,16 +142,22 @@ function renderSegment(seg: FinalSegment, key: number, anchoredHighlightIds: Set
   return <span key={key}>{inner}</span>;
 }
 
-const HEADING_CLASS: Record<string, string> = {
-  heading1: "mt-8 mb-4 font-reading text-xl font-medium",
-  heading2: "mt-6 mb-3 font-reading text-lg font-medium",
-  heading3: "mt-6 mb-3 font-reading text-base font-medium",
+// How each kind of block is drawn. Headings start at <h2> because the
+// article's own title is the page's <h1>.
+const BLOCK_STYLE: Record<BlockType, { tag: "h2" | "h3" | "h4" | "p"; className: string }> = {
+  heading1: { tag: "h2", className: "mt-8 mb-4 font-reading text-xl font-medium" },
+  heading2: { tag: "h3", className: "mt-6 mb-3 font-reading text-lg font-medium" },
+  heading3: { tag: "h4", className: "mt-6 mb-3 font-reading text-base font-medium" },
+  blockquote: {
+    tag: "p",
+    className: "mb-3 font-reading text-lg leading-relaxed text-muted last:mb-0",
+  },
 };
-const HEADING_TAG: Record<string, "h2" | "h3" | "h4"> = {
-  heading1: "h2",
-  heading2: "h3",
-  heading3: "h4",
-};
+
+const PARAGRAPH_STYLE = {
+  tag: "p",
+  className: "mb-5 font-reading text-lg leading-relaxed",
+} as const;
 
 type RenderedItem = {
   key: number;
@@ -197,37 +200,19 @@ export function renderParagraphs(
     const segments = buildSegments(para.text, para.start, highlights, spans);
     const rendered = segments.map((seg, j) => renderSegment(seg, j, anchoredHighlightIds));
 
-    if (blockType === "heading1" || blockType === "heading2" || blockType === "heading3") {
-      const Tag = HEADING_TAG[blockType];
-      return {
-        key: para.start,
-        blockType,
-        node: (
-          <Tag key={para.start} data-para-start={para.start} className={HEADING_CLASS[blockType]}>
-            {rendered}
-          </Tag>
-        ),
-      };
-    }
-
-    if (blockType === "blockquote") {
-      return {
-        key: para.start,
-        blockType,
-        node: (
-          <p key={para.start} data-para-start={para.start} className="mb-3 font-reading text-lg leading-relaxed text-muted last:mb-0">
-            {rendered}
-          </p>
-        ),
-      };
-    }
+    // data-para-start is what a released selection is measured against, so it
+    // goes on every block that holds highlightable text — an image does not.
+    const { tag: Tag, className } = blockType
+      ? BLOCK_STYLE[blockType]
+      : PARAGRAPH_STYLE;
 
     return {
       key: para.start,
+      blockType,
       node: (
-        <p key={para.start} data-para-start={para.start} className="mb-5 font-reading text-lg leading-relaxed">
+        <Tag key={para.start} data-para-start={para.start} className={className}>
           {rendered}
-        </p>
+        </Tag>
       ),
     };
   });

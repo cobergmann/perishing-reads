@@ -6,6 +6,7 @@ import Link from "next/link";
 import { copyText } from "@/lib/clipboard";
 import { deleteHighlight, updateHighlightNote } from "@/app/items/[id]/actions";
 import { highlightHref } from "@/lib/highlight-anchor";
+import { BUTTON_PRIMARY, BUTTON_SECONDARY, FIELD } from "@/app/components/ui";
 
 // The same copy/note/delete the reader's toolbar offers, on a highlight
 // reached from the list instead of from the passage.
@@ -98,14 +99,14 @@ export function HighlightCard({
             }}
             // text-base (16px), not text-sm: iOS Safari zooms the page in on
             // focus for anything smaller and never zooms back out.
-            className="w-full border border-border-strong bg-transparent px-3 py-2 text-base focus:outline-none focus:border-foreground"
+            className={`${FIELD} text-base`}
           />
           <div className="flex gap-3 text-sm">
             <button
               type="button"
               onClick={handleSaveNote}
               disabled={pending}
-              className="border border-foreground bg-foreground px-3 py-1 text-background disabled:opacity-50"
+              className={`px-3 py-1 ${BUTTON_PRIMARY}`}
             >
               {pending ? "Saving…" : "Save note"}
             </button>
@@ -113,7 +114,7 @@ export function HighlightCard({
               type="button"
               onClick={closeEditor}
               disabled={pending}
-              className="border border-border-strong px-3 py-1"
+              className={`px-3 py-1 ${BUTTON_SECONDARY}`}
             >
               Cancel
             </button>
