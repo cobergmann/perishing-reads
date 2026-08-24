@@ -7,21 +7,14 @@ import { copyText } from "@/lib/clipboard";
 import { deleteHighlight, updateHighlightNote } from "@/app/items/[id]/actions";
 import { highlightHref } from "@/lib/highlight-anchor";
 
-// The reader can already copy a passage, write a note on it and delete it,
-// all from the toolbar in use-highlight-popover. Away from the reader those
-// same three things were only reachable by opening the article and finding
-// the passage again, so the list carries them too — the same actions, the
-// same server actions behind them, minus the keyboard shortcuts, which
-// belong to a toolbar that only ever addresses one highlight at a time.
+// The same copy/note/delete the reader's toolbar offers, on a highlight
+// reached from the list instead of from the passage.
 
-// Long enough to read, short enough to be gone before the next copy.
 const COPY_FEEDBACK_MS = 2000;
 
-// Split so that no two of these ever set a text colour on the same element:
-// utilities of equal specificity are resolved by their order in the generated
-// stylesheet, not by their order in the class attribute, so a `text-danger`
-// appended to a string already carrying `text-muted` silently loses and the
-// destructive action comes out looking like the rest.
+// One colour utility per element. Two of equal specificity resolve by their
+// order in the generated stylesheet, not in the class attribute, so a
+// `text-danger` appended to a string already carrying `text-muted` loses.
 const ACTION = "underline underline-offset-2 disabled:opacity-50";
 const NEUTRAL_ACTION = `${ACTION} text-muted hover:text-foreground`;
 const DANGER_ACTION = `${ACTION} text-danger hover:opacity-75`;
@@ -52,21 +45,20 @@ export function HighlightCard({
     return () => clearTimeout(timer);
   }, [copied]);
 
+  function closeEditor() {
+    setEditing(false);
+    setNoteDraft(note ?? "");
+  }
+
   async function handleCopy() {
-    // Out of the reader the quote arrives without its surroundings, so the
-    // copy carries the title with it — pasted somewhere else, a bare passage
-    // with no source is the thing you end up hunting for later.
+    // The list is where a quote leaves the app, so it takes its source with it.
     setCopied(await copyText(`“${text}”\n\n— ${itemTitle}`));
   }
 
   function handleSaveNote() {
     startTransition(async () => {
-      await updateHighlightNote({
-        highlightId,
-        // Same rule as the reader's note dialog: an emptied note is no note,
-        // not an empty one.
-        note: noteDraft.trim() || null,
-      });
+      // As in the reader's note dialog, an emptied note is no note.
+      await updateHighlightNote({ highlightId, note: noteDraft.trim() || null });
       setEditing(false);
       router.refresh();
     });
@@ -81,13 +73,8 @@ export function HighlightCard({
 
   return (
     <li className="border-b border-border pb-8">
-      {/* The quote is the link back to the passage, not the whole card: the
-          actions below it are buttons, and nesting them inside a link makes
-          every one of them a navigation waiting to happen. */}
-      <Link
-        href={highlightHref(itemId, highlightId)}
-        className="group block"
-      >
+      {/* The quote is the link, not the whole card — the actions are buttons. */}
+      <Link href={highlightHref(itemId, highlightId)} className="group block">
         <blockquote className="font-reading text-lg leading-relaxed group-hover:underline decoration-border-strong underline-offset-4">
           &ldquo;{text}&rdquo;
         </blockquote>
@@ -101,13 +88,10 @@ export function HighlightCard({
             placeholder="Add a note…"
             rows={3}
             autoFocus
-            // Enter alone belongs to the note — it can run to paragraphs.
+            // Bare Enter belongs to the note; the reader's dialog saves on the
+            // same modified Enter.
             onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                setEditing(false);
-                setNoteDraft(note ?? "");
-                return;
-              }
+              if (e.key === "Escape") return closeEditor();
               if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || pending) return;
               e.preventDefault();
               handleSaveNote();
@@ -127,10 +111,7 @@ export function HighlightCard({
             </button>
             <button
               type="button"
-              onClick={() => {
-                setEditing(false);
-                setNoteDraft(note ?? "");
-              }}
+              onClick={closeEditor}
               disabled={pending}
               className="border border-border-strong px-3 py-1"
             >

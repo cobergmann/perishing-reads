@@ -5,15 +5,9 @@ import { SkeletonBlock, SkeletonRows } from "@/app/components/skeleton";
 import { requireUserId } from "@/lib/supabase/dal";
 import { HighlightCard } from "./highlight-card";
 
-// How many articles' worth of highlights a page shows before "Load more".
-// The unit is articles rather than highlights so a piece is never split
-// across the boundary — a group that stops mid-way and resumes below a
-// button reads as two different articles with the same name.
+// Paged by article, not by highlight, so a piece is never split across the
+// boundary. MAX_ARTICLES caps what a hand-edited ?articles= can ask for.
 const ARTICLES_PER_PAGE = 10;
-
-// A ceiling on what a hand-edited ?articles= can ask the database for. Load
-// more walks up to it a page at a time; past it the answer is the article
-// filter, not a longer page.
 const MAX_ARTICLES = 200;
 
 // Same shape as the library page: the heading is static and paints with the
@@ -56,11 +50,8 @@ async function HighlightsContent({
   const itemFilter = typeof sp.item === "string" ? sp.item : "";
   const shown = parseShown(sp.articles);
 
-  // Every article the reader has highlighted, with its highlight count and
-  // the timestamp of its most recent one. It's one row per article, not per
-  // highlight, so it stays small enough to fetch whole — and it has to be
-  // whole, because it fills the filter dropdown, which can't offer a
-  // shortened list of articles without hiding the one being looked for.
+  // One row per article, not per highlight, so it's small enough to fetch
+  // whole — and it has to be whole, since it fills the filter dropdown.
   const articles = await prisma.item.findMany({
     where: { userId, highlights: { some: {} } },
     select: {
@@ -80,17 +71,14 @@ async function HighlightsContent({
     0,
   );
 
-  // Most recently highlighted article first — the piece you were reading
-  // last is the one you're most likely to have come here for. Sorted here
-  // rather than in the query because the key is max(highlight.createdAt),
-  // which Prisma won't order a relation by.
+  // Most recently highlighted first. Sorted here rather than in the query
+  // because the key is max(highlight.createdAt), which Prisma won't order by.
   const byRecency = [...articles].sort(
     (a, b) =>
       b.highlights[0].createdAt.getTime() - a.highlights[0].createdAt.getTime(),
   );
 
-  // The dropdown is sorted by title instead: you pick from it by reading
-  // down it for a name, and alphabetical is what makes that scannable.
+  // The dropdown is read down for a name, so it goes alphabetical instead.
   const byTitle = [...articles].sort((a, b) => a.title.localeCompare(b.title));
 
   const selected = itemFilter
@@ -102,14 +90,11 @@ async function HighlightsContent({
       : []
     : byRecency.slice(0, shown);
 
-  // Safe to query by id alone: these ids came out of a query already scoped
-  // to this user's items.
+  // Safe to query by id alone: these came out of a query already scoped to
+  // this user's items. Ordered by offset — reading order, not capture order.
   const highlights = visible.length
     ? await prisma.highlight.findMany({
         where: { itemId: { in: visible.map((a) => a.id) } },
-        // Reading order, not capture order. A passage highlighted on a
-        // second pass through an article belongs where it sits in the text,
-        // not at the top of the piece above the opening line.
         orderBy: [{ itemId: "asc" }, { startOffset: "asc" }],
       })
     : [];
@@ -218,8 +203,7 @@ async function HighlightsContent({
       )}
 
       {hasMore && (
-        // scroll={false} so the page doesn't jump back to the heading the
-        // moment the articles you asked for appear below where you're stood.
+        // scroll={false}: the new articles appear below where you're stood.
         <Link
           href={`/highlights?articles=${Math.min(shown + ARTICLES_PER_PAGE, MAX_ARTICLES)}`}
           scroll={false}
@@ -233,7 +217,7 @@ async function HighlightsContent({
 }
 
 function parseShown(raw: string | string[] | undefined) {
-  const parsed = Number(typeof raw === "string" ? raw : "");
-  if (!Number.isFinite(parsed)) return ARTICLES_PER_PAGE;
-  return Math.min(Math.max(Math.trunc(parsed), ARTICLES_PER_PAGE), MAX_ARTICLES);
+  const n = Math.trunc(Number(typeof raw === "string" ? raw : ""));
+  if (!Number.isFinite(n)) return ARTICLES_PER_PAGE;
+  return Math.min(Math.max(n, ARTICLES_PER_PAGE), MAX_ARTICLES);
 }
