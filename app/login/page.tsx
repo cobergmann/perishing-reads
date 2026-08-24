@@ -1,6 +1,14 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { signInWithPassword, signInWithGoogle } from "@/app/auth/actions";
+import {
+  Banner,
+  BUTTON_PRIMARY,
+  BUTTON_SECONDARY,
+  PageHeading,
+  TextField,
+} from "@/app/components/ui";
+import { stringParam } from "@/lib/search-params";
 
 // Awaiting searchParams at the top would make the entire sign-in form
 // dynamic for the sake of a banner that is usually absent. Only <Notices>
@@ -8,44 +16,18 @@ import { signInWithPassword, signInWithGoogle } from "@/app/auth/actions";
 export default function LoginPage(props: PageProps<"/login">) {
   return (
     <div className="mx-auto max-w-sm space-y-8">
-      <div>
-        <h1 className="text-2xl font-reading">Sign in</h1>
-        <p className="mt-1 text-sm text-muted">Welcome back to Perishing Reads.</p>
-      </div>
+      <PageHeading title="Sign in">
+        Welcome back to Perishing Reads.
+      </PageHeading>
 
       <Suspense fallback={null}>
         <Notices searchParams={props.searchParams} />
       </Suspense>
 
       <form action={signInWithPassword} className="space-y-4">
-        <div>
-          <label htmlFor="email" className="block text-sm text-muted">
-            Email
-          </label>
-          <input
-            id="email"
-            name="email"
-            type="email"
-            required
-            className="mt-1 w-full border border-border-strong bg-transparent px-3 py-2 focus:outline-none focus:border-foreground"
-          />
-        </div>
-        <div>
-          <label htmlFor="password" className="block text-sm text-muted">
-            Password
-          </label>
-          <input
-            id="password"
-            name="password"
-            type="password"
-            required
-            className="mt-1 w-full border border-border-strong bg-transparent px-3 py-2 focus:outline-none focus:border-foreground"
-          />
-        </div>
-        <button
-          type="submit"
-          className="w-full border border-foreground bg-foreground px-4 py-2 text-sm text-background"
-        >
+        <TextField name="email" label="Email" type="email" required />
+        <TextField name="password" label="Password" type="password" required />
+        <button type="submit" className={`w-full px-4 py-2 text-sm ${BUTTON_PRIMARY}`}>
           Sign in
         </button>
       </form>
@@ -57,10 +39,7 @@ export default function LoginPage(props: PageProps<"/login">) {
       </div>
 
       <form action={signInWithGoogle}>
-        <button
-          type="submit"
-          className="w-full border border-border-strong px-4 py-2 text-sm"
-        >
+        <button type="submit" className={`w-full px-4 py-2 text-sm ${BUTTON_SECONDARY}`}>
           Continue with Google
         </button>
       </form>
@@ -82,19 +61,13 @@ async function Notices({
   searchParams: PageProps<"/login">["searchParams"];
 }) {
   const sp = await searchParams;
-  const error = typeof sp.error === "string" ? sp.error : "";
-  const message = typeof sp.message === "string" ? sp.message : "";
+  const error = stringParam(sp, "error");
+  const message = stringParam(sp, "message");
 
   return (
     <>
-      {error && (
-        <p className="border border-danger bg-danger-bg px-3 py-2 text-sm text-danger">
-          {error}
-        </p>
-      )}
-      {message && (
-        <p className="border border-border-strong px-3 py-2 text-sm text-muted">{message}</p>
-      )}
+      {error && <Banner>{error}</Banner>}
+      {message && <Banner tone="muted">{message}</Banner>}
     </>
   );
 }

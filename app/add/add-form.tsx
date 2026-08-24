@@ -5,6 +5,15 @@ import { unstable_rethrow } from "next/navigation";
 import type { SourceType } from "@prisma/client";
 import type { Formatting } from "@/lib/formatting";
 import { MAX_PDF_BYTES, PDF_TOO_LARGE_MESSAGE } from "@/lib/limits";
+import { SOURCE_OPTIONS } from "@/lib/sources";
+import {
+  Banner,
+  BUTTON_PRIMARY,
+  BUTTON_SECONDARY,
+  FIELD,
+  LABEL,
+  PageHeading,
+} from "@/app/components/ui";
 import {
   createPdfUpload,
   discardPdfUpload,
@@ -26,18 +35,13 @@ type Method = "url" | "pdf" | "text";
 // "author not known" apart.
 const UNKNOWN_AUTHOR = "Unknown";
 
+function plural(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
 function parseAuthorNames(input: string): string[] {
   return [...new Set(input.split(",").map((a) => a.trim()).filter(Boolean))];
 }
-
-const SOURCE_OPTIONS: { value: SourceType; label: string }[] = [
-  { value: "ARTICLE", label: "Article / blog" },
-  { value: "SUBSTACK", label: "Substack" },
-  { value: "X", label: "X (Twitter)" },
-  { value: "BOOK", label: "Book" },
-  { value: "PDF", label: "PDF" },
-  { value: "OTHER", label: "Other" },
-];
 
 function guessSource(method: Method, url: string): SourceType {
   if (method === "pdf") return "PDF";
@@ -223,30 +227,29 @@ export function AddForm() {
     const authorMissing = parseAuthorNames(review.authors).length === 0;
     const authorUnknown = review.authors.trim() === UNKNOWN_AUTHOR;
 
+    // A PDF is measured in pages, since it keeps its own layout; anything
+    // else is measured in the characters that came out of the extraction.
+    const summary = review.pdf
+      ? `${plural(review.pdf.pageCount, "page")} — the PDF will be shown in its original layout.`
+      : `${review.content.length.toLocaleString()} characters extracted — the body text is saved exactly as it came out.`;
+
     return (
       <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-reading">Check the details</h1>
-          <p className="mt-1 text-sm text-muted">
-            {review.pdf
-              ? `${review.pdf.pageCount} page${review.pdf.pageCount === 1 ? "" : "s"} — the PDF will be shown in its original layout.`
-              : `${review.content.length.toLocaleString()} characters extracted — the body text is saved exactly as it came out.`}
-          </p>
-        </div>
+        <PageHeading title="Check the details">{summary}</PageHeading>
 
         {review.pdf && !review.pdf.hasText && (
-          <p className="border border-border-strong bg-black/[.02] px-3 py-2 text-sm text-muted">
+          <Banner tone="muted">
             This PDF has no selectable text layer — it&rsquo;s most likely a scan.
             It will still be readable, but text can&rsquo;t be selected or
             highlighted.
-          </p>
+          </Banner>
         )}
 
         <div className="space-y-4">
           <label className="block">
-            <span className="text-sm text-muted">Title</span>
+            <span className={LABEL}>Title</span>
             <input
-              className="mt-1 w-full border border-border-strong bg-transparent px-3 py-2 focus:outline-none focus:border-foreground"
+              className={`mt-1 ${FIELD}`}
               value={review.title}
               onChange={(e) => setReview({ ...review, title: e.target.value })}
             />
@@ -254,17 +257,13 @@ export function AddForm() {
 
           <div>
             <label className="block">
-              <span
-                className={`text-sm ${authorMissing ? "text-danger" : "text-muted"}`}
-              >
+              <span className={authorMissing ? "block text-sm text-danger" : LABEL}>
                 Author(s) — separate multiple with commas
               </span>
               <input
                 ref={authorInputRef}
-                className={`mt-1 w-full border bg-transparent px-3 py-2 focus:outline-none focus:border-foreground ${
-                  authorMissing
-                    ? "border-danger bg-danger-bg"
-                    : "border-border-strong"
+                className={`mt-1 ${FIELD} ${
+                  authorMissing ? "border-danger bg-danger-bg" : ""
                 }`}
                 value={review.authors}
                 onChange={(e) =>
@@ -298,9 +297,9 @@ export function AddForm() {
           </div>
 
           <label className="block">
-            <span className="text-sm text-muted">Source</span>
+            <span className={LABEL}>Source</span>
             <select
-              className="mt-1 w-full border border-border-strong bg-transparent px-3 py-2 focus:outline-none focus:border-foreground"
+              className={`mt-1 ${FIELD}`}
               value={review.source}
               onChange={(e) =>
                 setReview({ ...review, source: e.target.value as SourceType })
@@ -316,19 +315,19 @@ export function AddForm() {
 
         </div>
 
-        {error && <p className="text-sm text-red-700">{error}</p>}
+        {error && <p className="text-sm text-danger">{error}</p>}
 
         <div className="flex gap-3">
           <button
             onClick={handleSave}
             disabled={saving}
-            className="border border-foreground bg-foreground px-4 py-2 text-sm text-background disabled:opacity-50"
+            className={`px-4 py-2 text-sm ${BUTTON_PRIMARY}`}
           >
             {saving ? "Saving…" : "Save & start reading"}
           </button>
           <button
             onClick={handleBackFromReview}
-            className="border border-border-strong px-4 py-2 text-sm"
+            className={`px-4 py-2 text-sm ${BUTTON_SECONDARY}`}
           >
             Back
           </button>
@@ -339,13 +338,10 @@ export function AddForm() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-reading">Add something to read</h1>
-        <p className="mt-1 text-sm text-muted">
-          Bring in a URL, a PDF, or plain text. Reading and highlighting
-          happen here in the app.
-        </p>
-      </div>
+      <PageHeading title="Add something to read">
+        Bring in a URL, a PDF, or plain text. Reading and highlighting happen
+        here in the app.
+      </PageHeading>
 
       <div className="flex flex-wrap gap-2 text-sm">
         {(
@@ -378,7 +374,7 @@ export function AddForm() {
           value={url}
           onChange={(e) => setUrl(e.target.value)}
           placeholder="https://example.com/an-article"
-          className="w-full border border-border-strong bg-transparent px-3 py-2 focus:outline-none focus:border-foreground"
+          className={FIELD}
         />
       )}
 
@@ -391,7 +387,7 @@ export function AddForm() {
             setPdfFile(file);
             setError(file && file.size > MAX_PDF_BYTES ? PDF_TOO_LARGE_MESSAGE : null);
           }}
-          className="w-full border border-border-strong bg-transparent px-3 py-2 text-sm"
+          className={`${FIELD} text-sm`}
         />
       )}
 
@@ -401,24 +397,24 @@ export function AddForm() {
             value={textTitle}
             onChange={(e) => setTextTitle(e.target.value)}
             placeholder="Title for this piece"
-            className="w-full border border-border-strong bg-transparent px-3 py-2 focus:outline-none focus:border-foreground"
+            className={FIELD}
           />
           <textarea
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder="Paste the text you want to read and highlight…"
             rows={10}
-            className="w-full border border-border-strong bg-transparent px-3 py-2 font-reading focus:outline-none focus:border-foreground"
+            className={`${FIELD} font-reading`}
           />
         </div>
       )}
 
-      {error && <p className="text-sm text-red-700">{error}</p>}
+      {error && <p className="text-sm text-danger">{error}</p>}
 
       <button
         onClick={handleExtract}
         disabled={status !== null}
-        className="border border-foreground bg-foreground px-4 py-2 text-sm text-background disabled:opacity-50"
+        className={`px-4 py-2 text-sm ${BUTTON_PRIMARY}`}
       >
         {status ?? "Continue"}
       </button>

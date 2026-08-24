@@ -4,6 +4,18 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireUserId } from "@/lib/supabase/dal";
 
+// Both writes below reach a highlight by id alone, so ownership has to be
+// established through its item before either of them touches it.
+async function requireOwnedHighlight(highlightId: string) {
+  const userId = await requireUserId();
+  const highlight = await prisma.highlight.findFirst({
+    where: { id: highlightId, item: { userId } },
+    select: { itemId: true },
+  });
+  if (!highlight) throw new Error("Highlight not found.");
+  return highlight;
+}
+
 export async function createHighlight(data: {
   itemId: string;
   text: string;
@@ -62,12 +74,7 @@ export async function updateHighlightNote(data: {
   highlightId: string;
   note: string | null;
 }) {
-  const userId = await requireUserId();
-  const highlight = await prisma.highlight.findFirst({
-    where: { id: data.highlightId, item: { userId } },
-    select: { itemId: true },
-  });
-  if (!highlight) throw new Error("Highlight not found.");
+  const highlight = await requireOwnedHighlight(data.highlightId);
 
   await prisma.highlight.update({
     where: { id: data.highlightId },
@@ -78,12 +85,7 @@ export async function updateHighlightNote(data: {
 }
 
 export async function deleteHighlight(data: { highlightId: string }) {
-  const userId = await requireUserId();
-  const highlight = await prisma.highlight.findFirst({
-    where: { id: data.highlightId, item: { userId } },
-    select: { itemId: true },
-  });
-  if (!highlight) throw new Error("Highlight not found.");
+  const highlight = await requireOwnedHighlight(data.highlightId);
 
   await prisma.highlight.delete({ where: { id: data.highlightId } });
   revalidatePath(`/items/${highlight.itemId}`);

@@ -7,6 +7,8 @@
 // than where it was made. So both sides call assemblePage: extraction takes
 // its `text`, the reader takes its `ranges`.
 
+import { clamp } from "./clamp";
+
 export type TextPiece = {
   text: string;
   // True when this piece ends a typeset line. pdf.js reports it as
@@ -95,10 +97,6 @@ export function assemblePage(pieces: TextPiece[]): AssembledPage {
   }
 
   return { text: out, ranges };
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, value));
 }
 
 // Pages are the only structural boundary a text layer actually records —

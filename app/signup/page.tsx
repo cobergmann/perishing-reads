@@ -1,6 +1,15 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { checkUsernameAvailable, signUpWithPassword, signInWithGoogle } from "@/app/auth/actions";
+import {
+  Banner,
+  BUTTON_PRIMARY,
+  BUTTON_SECONDARY,
+  NameFields,
+  PageHeading,
+  TextField,
+} from "@/app/components/ui";
+import { stringParam } from "@/lib/search-params";
 import { UsernameField } from "./username-field";
 
 // Same reasoning as the sign-in page: only the error banner needs
@@ -8,74 +17,20 @@ import { UsernameField } from "./username-field";
 export default function SignupPage(props: PageProps<"/signup">) {
   return (
     <div className="mx-auto max-w-sm space-y-8">
-      <div>
-        <h1 className="text-2xl font-reading">Create an account</h1>
-        <p className="mt-1 text-sm text-muted">
-          Start your own private reading library.
-        </p>
-      </div>
+      <PageHeading title="Create an account">
+        Start your own private reading library.
+      </PageHeading>
 
       <Suspense fallback={null}>
         <Notices searchParams={props.searchParams} />
       </Suspense>
 
       <form action={signUpWithPassword} className="space-y-4">
-        <div className="flex gap-4">
-          <div className="flex-1">
-            <label htmlFor="firstName" className="block text-sm text-muted">
-              First name
-            </label>
-            <input
-              id="firstName"
-              name="firstName"
-              type="text"
-              required
-              className="mt-1 w-full border border-border-strong bg-transparent px-3 py-2 focus:outline-none focus:border-foreground"
-            />
-          </div>
-          <div className="flex-1">
-            <label htmlFor="lastName" className="block text-sm text-muted">
-              Last name
-            </label>
-            <input
-              id="lastName"
-              name="lastName"
-              type="text"
-              required
-              className="mt-1 w-full border border-border-strong bg-transparent px-3 py-2 focus:outline-none focus:border-foreground"
-            />
-          </div>
-        </div>
+        <NameFields />
         <UsernameField checkAvailability={checkUsernameAvailable} />
-        <div>
-          <label htmlFor="email" className="block text-sm text-muted">
-            Email
-          </label>
-          <input
-            id="email"
-            name="email"
-            type="email"
-            required
-            className="mt-1 w-full border border-border-strong bg-transparent px-3 py-2 focus:outline-none focus:border-foreground"
-          />
-        </div>
-        <div>
-          <label htmlFor="password" className="block text-sm text-muted">
-            Password
-          </label>
-          <input
-            id="password"
-            name="password"
-            type="password"
-            required
-            minLength={6}
-            className="mt-1 w-full border border-border-strong bg-transparent px-3 py-2 focus:outline-none focus:border-foreground"
-          />
-        </div>
-        <button
-          type="submit"
-          className="w-full border border-foreground bg-foreground px-4 py-2 text-sm text-background"
-        >
+        <TextField name="email" label="Email" type="email" required />
+        <TextField name="password" label="Password" type="password" required minLength={6} />
+        <button type="submit" className={`w-full px-4 py-2 text-sm ${BUTTON_PRIMARY}`}>
           Sign up
         </button>
       </form>
@@ -87,10 +42,7 @@ export default function SignupPage(props: PageProps<"/signup">) {
       </div>
 
       <form action={signInWithGoogle}>
-        <button
-          type="submit"
-          className="w-full border border-border-strong px-4 py-2 text-sm"
-        >
+        <button type="submit" className={`w-full px-4 py-2 text-sm ${BUTTON_SECONDARY}`}>
           Continue with Google
         </button>
       </form>
@@ -111,14 +63,6 @@ async function Notices({
 }: {
   searchParams: PageProps<"/signup">["searchParams"];
 }) {
-  const sp = await searchParams;
-  const error = typeof sp.error === "string" ? sp.error : "";
-
-  if (!error) return null;
-
-  return (
-    <p className="border border-danger bg-danger-bg px-3 py-2 text-sm text-danger">
-      {error}
-    </p>
-  );
+  const error = stringParam(await searchParams, "error");
+  return error ? <Banner>{error}</Banner> : null;
 }

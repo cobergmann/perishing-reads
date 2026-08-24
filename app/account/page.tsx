@@ -3,15 +3,20 @@ import { getClaims, requireUserId } from "@/lib/supabase/dal";
 import { getProfile } from "@/lib/profile";
 import { SkeletonBlock } from "@/app/components/skeleton";
 import { UsernameField } from "@/app/signup/username-field";
+import {
+  Banner,
+  BUTTON_PRIMARY,
+  LABEL,
+  NameFields,
+  PageHeading,
+} from "@/app/components/ui";
+import { stringParam } from "@/lib/search-params";
 import { checkUsernameAvailableForAccount, updateAccount } from "./actions";
 
 export default function AccountPage(props: PageProps<"/account">) {
   return (
     <div className="mx-auto max-w-sm space-y-8">
-      <div>
-        <h1 className="text-2xl font-reading">Account</h1>
-        <p className="mt-1 text-sm text-muted">Your account details.</p>
-      </div>
+      <PageHeading title="Account">Your account details.</PageHeading>
 
       <Suspense fallback={<AccountSkeleton />}>
         <AccountForm searchParams={props.searchParams} />
@@ -40,7 +45,7 @@ async function AccountForm({
   searchParams: PageProps<"/account">["searchParams"];
 }) {
   const sp = await searchParams;
-  const error = typeof sp.error === "string" ? sp.error : "";
+  const error = stringParam(sp, "error");
   const success = sp.success === "1";
 
   const userId = await requireUserId();
@@ -50,58 +55,23 @@ async function AccountForm({
 
   return (
     <>
-      {error && (
-        <p className="border border-danger bg-danger-bg px-3 py-2 text-sm text-danger">
-          {error}
-        </p>
-      )}
-      {success && (
-        <p className="border border-success bg-success-bg px-3 py-2 text-sm text-success">
-          Account updated.
-        </p>
-      )}
+      {error && <Banner>{error}</Banner>}
+      {success && <Banner tone="success">Account updated.</Banner>}
 
       <form action={updateAccount} className="space-y-4">
-        <div className="flex gap-4">
-          <div className="flex-1">
-            <label htmlFor="firstName" className="block text-sm text-muted">
-              First name
-            </label>
-            <input
-              id="firstName"
-              name="firstName"
-              type="text"
-              required
-              defaultValue={profile?.firstName ?? ""}
-              className="mt-1 w-full border border-border-strong bg-transparent px-3 py-2 focus:outline-none focus:border-foreground"
-            />
-          </div>
-          <div className="flex-1">
-            <label htmlFor="lastName" className="block text-sm text-muted">
-              Last name
-            </label>
-            <input
-              id="lastName"
-              name="lastName"
-              type="text"
-              required
-              defaultValue={profile?.lastName ?? ""}
-              className="mt-1 w-full border border-border-strong bg-transparent px-3 py-2 focus:outline-none focus:border-foreground"
-            />
-          </div>
-        </div>
+        <NameFields
+          firstName={profile?.firstName ?? ""}
+          lastName={profile?.lastName ?? ""}
+        />
         <UsernameField
           initialValue={profile?.username ?? ""}
           checkAvailability={checkUsernameAvailableForAccount}
         />
         <div>
-          <p className="block text-sm text-muted">Email</p>
+          <p className={LABEL}>Email</p>
           <p className="mt-1 px-3 py-2 text-sm text-muted">{claims?.email ?? "—"}</p>
         </div>
-        <button
-          type="submit"
-          className="w-full border border-foreground bg-foreground px-4 py-2 text-sm text-background"
-        >
+        <button type="submit" className={`w-full px-4 py-2 text-sm ${BUTTON_PRIMARY}`}>
           Save changes
         </button>
       </form>

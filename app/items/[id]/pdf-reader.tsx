@@ -7,7 +7,12 @@ import {
   loadPdfJs,
   openPdfFromUrl,
 } from "@/lib/pdf-client";
-import { assemblePage, joinPages, type TextPiece } from "@/lib/pdf-text";
+import {
+  assemblePage,
+  joinPages,
+  pageStartOffsets,
+  type TextPiece,
+} from "@/lib/pdf-text";
 import { revealHighlight, targetHighlightId } from "@/lib/highlight-anchor";
 import {
   buildPageTextMap,
@@ -19,6 +24,7 @@ import {
   useHighlightPopover,
   type HighlightInfo,
 } from "./use-highlight-popover";
+import { Banner } from "@/app/components/ui";
 
 // Pages are rasterised at this multiple of CSS pixels so text stays sharp on
 // HiDPI screens. Capped at 2 because the canvas backing store grows with the
@@ -33,6 +39,9 @@ function outputScale() {
 // hundreds of megabytes and a book-length PDF would take the tab down.
 const RENDER_MARGIN = "1200px";
 const KEEP_RENDERED_PX = 4000;
+
+// Anything the reader does themselves calls off a pending jump.
+const ABANDON_JUMP_EVENTS = ["wheel", "touchstart", "keydown"] as const;
 
 export type PdfHighlight = { id: string; startOffset: number; endOffset: number };
 
@@ -91,6 +100,18 @@ function pageNumberOf(node: Node): number | null {
 // selection looks instant instead of blinking empty until the refresh lands.
 const PENDING_ID = "pending";
 
+// The boxes drawn for one highlight on one page. An id comes from the
+// database, so it goes through CSS.escape before being put in a selector.
+function marksIn(
+  layer: HTMLElement | null | undefined,
+  highlightId: string,
+): HTMLElement[] {
+  const found = layer?.querySelectorAll<HTMLElement>(
+    `[data-highlight-id="${CSS.escape(highlightId)}"]`,
+  );
+  return found ? Array.from(found) : [];
+}
+
 export function PdfReader({
   itemId,
   fileUrl,
@@ -140,9 +161,7 @@ export function PdfReader({
   // server round trip and refresh to confirm it.
   const unpaint = useCallback((highlightId: string) => {
     for (const slot of slotsRef.current.values()) {
-      slot.highlightLayer
-        ?.querySelectorAll(`[data-highlight-id="${CSS.escape(highlightId)}"]`)
-        .forEach((mark) => mark.remove());
+      for (const mark of marksIn(slot.highlightLayer, highlightId)) mark.remove();
     }
   }, []);
 
@@ -196,12 +215,10 @@ export function PdfReader({
     // finally be taken to it.
     const jumpTarget = jumpTargetRef.current;
     if (jumpTarget) {
-      const marks = slot.highlightLayer.querySelectorAll<HTMLElement>(
-        `[data-highlight-id="${CSS.escape(jumpTarget)}"]`,
-      );
+      const marks = marksIn(slot.highlightLayer, jumpTarget);
       if (marks.length > 0) {
         jumpTargetRef.current = null;
-        revealHighlight(Array.from(marks));
+        revealHighlight(marks);
       }
     }
   }, []);
@@ -233,10 +250,7 @@ export function PdfReader({
 
     const painted: HTMLElement[] = [];
     for (const slot of slotsRef.current.values()) {
-      const marks = slot.highlightLayer?.querySelectorAll<HTMLElement>(
-        `[data-highlight-id="${CSS.escape(jumpTarget)}"]`,
-      );
-      if (marks) painted.push(...marks);
+      painted.push(...marksIn(slot.highlightLayer, jumpTarget));
     }
     if (painted.length > 0) {
       jumpTargetRef.current = null;
@@ -265,12 +279,12 @@ export function PdfReader({
     }
     readTarget();
     window.addEventListener("hashchange", readTarget);
-    for (const event of ["wheel", "touchstart", "keydown"] as const) {
+    for (const event of ABANDON_JUMP_EVENTS) {
       window.addEventListener(event, abandonJump, { passive: true });
     }
     return () => {
       window.removeEventListener("hashchange", readTarget);
-      for (const event of ["wheel", "touchstart", "keydown"] as const) {
+      for (const event of ABANDON_JUMP_EVENTS) {
         window.removeEventListener(event, abandonJump);
       }
     };
@@ -282,6 +296,11 @@ export function PdfReader({
     let observer: IntersectionObserver | null = null;
     const slots = slotsRef.current;
     slots.clear();
+
+    function reportFailure(e: unknown) {
+      if (cancelled) return;
+      setError(e instanceof Error ? e.message : "This PDF couldn't be displayed.");
+    }
 
     async function renderPage(pageNum: number) {
       const slot = slots.get(pageNum);
@@ -341,11 +360,7 @@ export function PdfReader({
         slot.rendered = true;
         paintPage(pageNum);
       } catch (e) {
-        if (!cancelled) {
-          setError(
-            e instanceof Error ? e.message : "This PDF couldn't be displayed.",
-          );
-        }
+        reportFailure(e);
       } finally {
         slot.rendering = false;
       }
@@ -438,13 +453,9 @@ export function PdfReader({
         const pageTexts = await extractPdfPageTexts(doc);
         if (cancelled) return;
 
-        const starts: number[] = [];
-        let cursor = 0;
-        for (const pageText of pageTexts) {
-          starts.push(cursor);
-          cursor += pageText.length + 2;
-        }
-        pageStartsRef.current = starts;
+        // Both of these have to agree with what was stored at upload time,
+        // so they come from the same module that produced it.
+        pageStartsRef.current = pageStartOffsets(pageTexts);
         fullTextRef.current = joinPages(pageTexts);
 
         if (fullTextRef.current.length !== contentLength) {
@@ -460,11 +471,7 @@ export function PdfReader({
           goToTarget();
         }
       } catch (e) {
-        if (!cancelled) {
-          setError(
-            e instanceof Error ? e.message : "This PDF couldn't be displayed.",
-          );
-        }
+        reportFailure(e);
       }
     }
 
@@ -603,20 +610,16 @@ export function PdfReader({
 
   return (
     <div>
-      {error && (
-        <p className="mb-4 border border-border-strong px-3 py-2 text-sm text-red-700">
-          {error}
-        </p>
-      )}
+      {error && <Banner className="mb-4">{error}</Banner>}
       {!error && pageCount === null && (
         <p className="mb-4 text-sm text-muted">Loading PDF…</p>
       )}
       {textMismatch && (
-        <p className="mb-4 border border-border-strong px-3 py-2 text-sm text-muted">
+        <Banner tone="muted" className="mb-4">
           This PDF&rsquo;s text doesn&rsquo;t match what was stored when it was
           added, so highlighting is unavailable for it. Re-adding the file will
           fix it.
-        </p>
+        </Banner>
       )}
       <div ref={containerRef} onPointerUp={handlePointerUp} />
       {overlay}
