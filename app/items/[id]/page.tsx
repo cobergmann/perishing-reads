@@ -6,6 +6,8 @@ import { Reader } from "./reader";
 import { PdfReader } from "./pdf-reader";
 import { ProgressTracker } from "./progress-tracker";
 import { requireUserId } from "@/lib/supabase/dal";
+import { getReadingSpeed } from "@/lib/reading-stats";
+import { readingTimeLabel } from "@/lib/reading-speed";
 import { createPdfReadUrl } from "@/lib/storage";
 import { SOURCE_LABELS } from "@/lib/sources";
 
@@ -22,6 +24,16 @@ export default async function ItemPage(props: PageProps<"/items/[id]">) {
   });
 
   if (!item) notFound();
+
+  // Null unless the reader's own history is settled enough to stand behind
+  // a number — see lib/reading-speed.ts. Nothing is shown in its place: an
+  // estimate hedged into meaninglessness is worse than an honest silence.
+  const speed = await getReadingSpeed(userId);
+  const timeLabel = readingTimeLabel({
+    wordCount: item.wordCount,
+    progress: item.progress,
+    speed,
+  });
 
   // An item backed by a stored file is shown as the original document rather
   // than as reflowed text. The signed URL is minted per request (it expires),
@@ -45,7 +57,11 @@ export default async function ItemPage(props: PageProps<"/items/[id]">) {
       {/* Scroll-depth progress is meaningless while a PDF is still painting
           its pages in, so PDFs opt out of it for now. */}
       {!isPdf && (
-        <ProgressTracker itemId={item.id} initialProgress={item.progress} />
+        <ProgressTracker
+          itemId={item.id}
+          initialProgress={item.progress}
+          wordCount={item.wordCount}
+        />
       )}
 
       <header className="mb-10 border-b border-border pb-6">
@@ -60,6 +76,7 @@ export default async function ItemPage(props: PageProps<"/items/[id]">) {
           {item.pageCount !== null && (
             <>{` · ${item.pageCount} page${item.pageCount === 1 ? "" : "s"}`}</>
           )}
+          {timeLabel && <>{` · ${timeLabel}`}</>}
           {item.sourceUrl && (
             <>
               {" · "}

@@ -29,6 +29,25 @@ immediately — no confirm step. A small toolbar appears offering **Undo**,
 **Delete** when you tap one that already exists. Articles track reading
 progress as you scroll.
 
+**Reading-time estimates.** Once the app knows how fast you read, the library
+and each article header show how long an item will take — or how long is left
+of one you're partway through. The number comes from your own reading, never
+from a fixed words-per-minute figure: while you read, the app records how much
+text went past and how long you were actually there for.
+
+Nothing is shown until that history can support it. The estimate stays hidden
+until there have been at least five substantial sittings covering 2,500 words,
+*and* they agree closely enough that the 95% confidence interval sits inside
+±20% of the average. A reader whose pace swings around stays in the hidden
+state indefinitely, which is the intended behaviour — no estimate is better
+than one that's wrong. **Account** shows the speed once it's known, and what's
+still missing while it isn't.
+
+Sittings too short, too fast, or too slow to be real reading are thrown out
+rather than averaged in, so flinging the scrollbar to the bottom doesn't
+teach the app anything. Articles shorter than the window never contribute,
+since scroll depth says nothing about pace when there's nothing to scroll.
+
 **Copying a passage.** Copy works off the highlight, not off a browser
 selection — releasing a selection consumes it, so there is nothing left for
 ⌘C on its own to act on. The toolbar's **Copy** button copies the passage
@@ -239,6 +258,15 @@ differs.
   so a highlight spanning several will read as one long quote.
 - **Reading progress is articles only.** Scroll depth is meaningless while a
   PDF is still painting pages in.
+- **Reading-time estimates are learned from articles only,** for the same
+  reason — PDFs are never measured. They do get an estimate once articles
+  have taught the app your speed, but reading one contributes nothing back,
+  and a scanned PDF has no word count so it gets no estimate at all.
+- **Reading speed is one number, not one per kind of reading.** A dense paper
+  and a newsletter are averaged together, so an estimate is only as good as
+  the assumption that you read everything at roughly one pace. In practice
+  a reader who doesn't tends to fail the agreement check above and simply
+  sees no estimate.
 - **PDF highlighting isn't tuned for mobile** yet, though PDFs do render.
 - **Mobile browser chrome stays put while reading.** The header, the progress
   bar and the bottom tab bar are a fixed shell around one scrolling pane, so
