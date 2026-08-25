@@ -11,6 +11,7 @@ import {
 import type { Formatting } from "@/lib/formatting";
 import type { SourceType } from "@prisma/client";
 import { requireUserId } from "@/lib/supabase/dal";
+import { countWords } from "@/lib/word-count";
 import { MAX_PDF_BYTES, PDF_TOO_LARGE_MESSAGE } from "@/lib/limits";
 import { createPdfUploadTarget, deletePdfObject, isOwnedPath } from "@/lib/storage";
 
@@ -108,6 +109,7 @@ export async function saveItem(data: {
       source: data.source,
       sourceUrl: data.sourceUrl,
       content,
+      wordCount: countWords(content),
       formatting: data.formatting ?? undefined,
       storagePath: data.storagePath ?? null,
       pageCount: data.pageCount ?? null,

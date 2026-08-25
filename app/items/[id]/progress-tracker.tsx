@@ -7,8 +7,13 @@ import {
   READER_STATUS_SLOT_ID,
   READING_PROGRESS_SLOT_ID,
 } from "@/lib/reader-chrome";
+import {
+  FLUSH_INTERVAL_MS,
+  ReadingSampler,
+  TICK_MS,
+} from "@/lib/reading-sampler";
 import { scrollRoot } from "@/lib/scroll-root";
-import { resetProgress, updateProgress } from "./actions";
+import { recordReadingSession, resetProgress, updateProgress } from "./actions";
 
 const HIDDEN_KEY = "reading-progress-hidden";
 const SAVE_DEBOUNCE_MS = 700;
@@ -18,9 +23,11 @@ const RESTORE_MAX_WAIT_MS = 1500;
 export function ProgressTracker({
   itemId,
   initialProgress,
+  wordCount,
 }: {
   itemId: string;
   initialProgress: number;
+  wordCount: number;
 }) {
   const [percent, setPercent] = useState(initialProgress);
   const [hidden, setHidden] = useState(false);
@@ -32,6 +39,10 @@ export function ProgressTracker({
   const percentRef = useRef(initialProgress);
   const maxPercentRef = useRef(initialProgress);
   const savedRef = useRef(Math.round(initialProgress));
+  // Lives in a ref rather than as effect state so that resetting progress
+  // can reach it: after a reset the reader is starting the article over, and
+  // the words ahead of them are genuinely unread again.
+  const samplerRef = useRef<ReadingSampler | null>(null);
 
   useEffect(() => {
     // Read on mount only, client-side, to avoid an SSR/client markup mismatch.
@@ -58,6 +69,54 @@ export function ProgressTracker({
     let saveTimeout: ReturnType<typeof setTimeout> | null = null;
     let restoreRafId: number | null = null;
 
+    // Set the instant the user does something that will navigate this tab
+    // away (clicking a link, browser back/forward). Once true, measure()
+    // stops reading page geometry entirely, so a scroll event that fires
+    // during the DOM swap — after the article's content has already been
+    // torn down but before this effect's cleanup has run to remove the
+    // listener — can't read the next route's (much shorter) geometry and
+    // corrupt maxPercentRef with a false 100%. This is a hard cutover on
+    // user intent, not a guess based on how much the geometry changed.
+    let navigatingAway = false;
+
+    function markNavigatingAway() {
+      navigatingAway = true;
+    }
+
+    // --- Reading-speed sampling ---------------------------------------
+    // The arithmetic lives in ReadingSampler; this wires the browser events
+    // that tell it when the reader is actually present.
+    const sampler = new ReadingSampler(
+      wordCount,
+      initialProgress,
+      performance.now(),
+    );
+    samplerRef.current = sampler;
+
+    // An article shorter than the viewport reaches 100% before it has been
+    // read, so scroll depth says nothing about its pace and it is left out
+    // of the estimate entirely. Set once the geometry is known.
+    let scrollable = false;
+
+    function markActivity() {
+      sampler.markActivity(performance.now());
+    }
+
+    function onTick() {
+      if (navigatingAway || !scrollable) return;
+      if (document.visibilityState !== "visible") return;
+      sampler.tick(performance.now());
+    }
+
+    function flushSession() {
+      if (!scrollable) return;
+      const sample = sampler.take(maxPercentRef.current);
+      if (!sample) return;
+      startTransition(() => {
+        recordReadingSession({ itemId, ...sample });
+      });
+    }
+
     // Persists the furthest point reached, not the live scroll position — so
     // scrolling back up (e.g. to reread something, or to reach nav) never
     // regresses the saved progress, even though the on-screen indicator
@@ -74,20 +133,6 @@ export function ProgressTracker({
     function scheduleSave() {
       if (saveTimeout) clearTimeout(saveTimeout);
       saveTimeout = setTimeout(persist, SAVE_DEBOUNCE_MS);
-    }
-
-    // Set the instant the user does something that will navigate this tab
-    // away (clicking a link, browser back/forward). Once true, measure()
-    // stops reading page geometry entirely, so a scroll event that fires
-    // during the DOM swap — after the article's content has already been
-    // torn down but before this effect's cleanup has run to remove the
-    // listener — can't read the next route's (much shorter) geometry and
-    // corrupt maxPercentRef with a false 100%. This is a hard cutover on
-    // user intent, not a guess based on how much the geometry changed.
-    let navigatingAway = false;
-
-    function markNavigatingAway() {
-      navigatingAway = true;
     }
 
     // Capture phase, so this runs before Next's own handler on the <Link>
@@ -168,6 +213,7 @@ export function ProgressTracker({
 
     waitForStableHeight(() => {
       const { maxScroll } = measure();
+      scrollable = maxScroll > 0;
       if (
         maxScroll > 0 &&
         initialProgress > 0 &&
@@ -182,6 +228,7 @@ export function ProgressTracker({
 
     function onScroll() {
       if (navigatingAway) return;
+      markActivity();
       measure();
       scheduleSave();
     }
@@ -190,24 +237,45 @@ export function ProgressTracker({
       if (document.visibilityState === "hidden") {
         if (saveTimeout) clearTimeout(saveTimeout);
         persist();
+        flushSession();
+      } else {
+        // Coming back from another tab is not evidence of anything that
+        // happened while away, but it is activity now — without this the
+        // first tick after returning would be judged against a stale
+        // timestamp and skipped.
+        markActivity();
       }
     }
+
+    const tickId = setInterval(onTick, TICK_MS);
+    const flushId = setInterval(flushSession, FLUSH_INTERVAL_MS);
 
     scroller.addEventListener("scroll", onScroll, { passive: true });
     document.addEventListener("visibilitychange", onVisibilityChange);
     document.addEventListener("click", onLinkClick, true);
+    document.addEventListener("keydown", markActivity, { passive: true });
+    document.addEventListener("pointermove", markActivity, { passive: true });
+    document.addEventListener("pointerdown", markActivity, { passive: true });
+    document.addEventListener("touchstart", markActivity, { passive: true });
     window.addEventListener("popstate", markNavigatingAway);
 
     return () => {
       if (restoreRafId) cancelAnimationFrame(restoreRafId);
+      clearInterval(tickId);
+      clearInterval(flushId);
       scroller.removeEventListener("scroll", onScroll);
       document.removeEventListener("visibilitychange", onVisibilityChange);
       document.removeEventListener("click", onLinkClick, true);
+      document.removeEventListener("keydown", markActivity);
+      document.removeEventListener("pointermove", markActivity);
+      document.removeEventListener("pointerdown", markActivity);
+      document.removeEventListener("touchstart", markActivity);
       window.removeEventListener("popstate", markNavigatingAway);
       if (saveTimeout) clearTimeout(saveTimeout);
       persist();
+      flushSession();
     };
-  }, [itemId, initialProgress, startTransition]);
+  }, [itemId, initialProgress, wordCount, startTransition]);
 
   function toggleHidden() {
     setHidden((prev) => {
@@ -224,6 +292,7 @@ export function ProgressTracker({
     maxPercentRef.current = 0;
     percentRef.current = 0;
     savedRef.current = 0;
+    samplerRef.current?.restart();
     setPercent(0);
     scrollRoot()?.scrollTo(0, 0);
     startTransition(async () => {

@@ -11,6 +11,8 @@ import {
   PageHeading,
 } from "@/app/components/ui";
 import { stringParam } from "@/lib/search-params";
+import { getReadingSpeed } from "@/lib/reading-stats";
+import { describeConfidenceGap, formatDuration } from "@/lib/reading-speed";
 import { checkUsernameAvailableForAccount, updateAccount } from "./actions";
 
 export default function AccountPage(props: PageProps<"/account">) {
@@ -21,7 +23,48 @@ export default function AccountPage(props: PageProps<"/account">) {
       <Suspense fallback={<AccountSkeleton />}>
         <AccountForm searchParams={props.searchParams} />
       </Suspense>
+
+      <Suspense fallback={<SkeletonBlock className="h-24 w-full" />}>
+        <ReadingSpeedSection />
+      </Suspense>
     </div>
+  );
+}
+
+// The only place the estimate's machinery is visible. Everywhere else it
+// either shows a time or shows nothing at all, so without this there is no
+// way to tell that a missing estimate is the rule working rather than the
+// feature failing.
+async function ReadingSpeedSection() {
+  const userId = await requireUserId();
+  const speed = await getReadingSpeed(userId);
+  const gap = describeConfidenceGap(speed);
+
+  return (
+    <section className="space-y-2 border-t border-border pt-6">
+      <h2 className="text-sm text-muted">Reading speed</h2>
+      {speed.confident && speed.wpm !== null ? (
+        <>
+          <p className="font-reading text-lg">
+            {speed.wpm} words a minute
+          </p>
+          <p className="text-sm text-muted">
+            Measured over your last {speed.sessions} reading{" "}
+            {speed.sessions === 1 ? "session" : "sessions"}. Your library shows
+            an estimate for each unread item — a 1,000-word article comes out
+            at about {formatDuration(1000 / speed.wpm)}.
+          </p>
+        </>
+      ) : (
+        <>
+          <p className="font-reading text-lg text-muted">Not yet known</p>
+          <p className="text-sm text-muted">
+            Reading-time estimates stay hidden until your own history can
+            support one. {gap}
+          </p>
+        </>
+      )}
+    </section>
   );
 }
 

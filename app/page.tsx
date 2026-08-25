@@ -8,6 +8,8 @@ import { requireUserId } from "@/lib/supabase/dal";
 import { SOURCE_LABELS, SOURCE_VALUES } from "@/lib/sources";
 import { stringParam } from "@/lib/search-params";
 import { BUTTON_PRIMARY, FILTER_FIELD, PageHeading } from "@/app/components/ui";
+import { getReadingSpeed } from "@/lib/reading-stats";
+import { readingTimeLabel } from "@/lib/reading-speed";
 
 // The heading and the Add link know nothing about the user, so they render
 // into the static shell. Reading searchParams or hitting the database up here
@@ -49,7 +51,7 @@ async function LibraryContent({
   const source = stringParam(sp, "source");
   const author = stringParam(sp, "author");
 
-  const [items, authors] = await Promise.all([
+  const [items, authors, speed] = await Promise.all([
     prisma.item.findMany({
       where: {
         AND: [
@@ -66,6 +68,10 @@ async function LibraryContent({
       where: { items: { some: { userId } } },
       orderBy: { name: "asc" },
     }),
+    // One estimate for the whole list — it is a property of the reader, not
+    // of any item. Comes back unconfident, and so unrendered, until their
+    // history supports it.
+    getReadingSpeed(userId),
   ]);
 
   const hasFilters = q || source || author;
@@ -136,53 +142,63 @@ async function LibraryContent({
         </p>
       ) : (
         <ul className="divide-y divide-border">
-          {items.map((item) => (
-            <li key={item.id} className="py-5">
-              <div className="flex items-start justify-between gap-3">
-                <Link
-                  href={`/items/${item.id}`}
-                  className="group block min-w-0 flex-1"
-                >
-                  <h2 className="font-reading text-lg group-hover:underline">
-                    {item.title}
-                  </h2>
-                  {item.progress > 0 && item.progress < 100 && (
-                    <div className="mt-2 h-1 w-full bg-border">
-                      <div
-                        className="h-full bg-foreground"
-                        style={{ width: `${item.progress}%` }}
-                      />
-                    </div>
-                  )}
-                  <p className="mt-1 text-sm text-muted">
-                    {item.authors.length > 0
-                      ? item.authors.map((a) => a.name).join(", ") + " · "
-                      : ""}
-                    {SOURCE_LABELS[item.source]}
-                    {" · "}
-                    {item._count.highlights}{" "}
-                    {item._count.highlights === 1 ? "highlight" : "highlights"}
-                  </p>
-                </Link>
-                <div className="flex shrink-0 items-center gap-2">
-                  {item.progress >= 100 ? (
-                    <span className="border border-success bg-success-bg px-2 py-0.5 text-xs font-medium whitespace-nowrap text-success">
-                      ✓ Completed
-                    </span>
-                  ) : item.progress > 0 ? (
-                    <span className="text-xs whitespace-nowrap text-muted">
-                      {item.progress}% read
-                    </span>
-                  ) : null}
-                  <ItemActionsMenu
-                    itemId={item.id}
-                    title={item.title}
-                    progress={item.progress}
-                  />
+          {items.map((item) => {
+            const timeLabel = readingTimeLabel({
+              wordCount: item.wordCount,
+              progress: item.progress,
+              speed,
+            });
+            return (
+              <li key={item.id} className="py-5">
+                <div className="flex items-start justify-between gap-3">
+                  <Link
+                    href={`/items/${item.id}`}
+                    className="group block min-w-0 flex-1"
+                  >
+                    <h2 className="font-reading text-lg group-hover:underline">
+                      {item.title}
+                    </h2>
+                    {item.progress > 0 && item.progress < 100 && (
+                      <div className="mt-2 h-1 w-full bg-border">
+                        <div
+                          className="h-full bg-foreground"
+                          style={{ width: `${item.progress}%` }}
+                        />
+                      </div>
+                    )}
+                    <p className="mt-1 text-sm text-muted">
+                      {item.authors.length > 0
+                        ? item.authors.map((a) => a.name).join(", ") + " · "
+                        : ""}
+                      {SOURCE_LABELS[item.source]}
+                      {" · "}
+                      {item._count.highlights}{" "}
+                      {item._count.highlights === 1
+                        ? "highlight"
+                        : "highlights"}
+                      {timeLabel && ` · ${timeLabel}`}
+                    </p>
+                  </Link>
+                  <div className="flex shrink-0 items-center gap-2">
+                    {item.progress >= 100 ? (
+                      <span className="border border-success bg-success-bg px-2 py-0.5 text-xs font-medium whitespace-nowrap text-success">
+                        ✓ Completed
+                      </span>
+                    ) : item.progress > 0 ? (
+                      <span className="text-xs whitespace-nowrap text-muted">
+                        {item.progress}% read
+                      </span>
+                    ) : null}
+                    <ItemActionsMenu
+                      itemId={item.id}
+                      title={item.title}
+                      progress={item.progress}
+                    />
+                  </div>
                 </div>
-              </div>
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>
