@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { clamp } from "@/lib/clamp";
 import { prisma } from "@/lib/prisma";
 import { requireUserId } from "@/lib/supabase/dal";
 
@@ -139,8 +140,8 @@ export async function recordReadingSession(data: {
   if (!Number.isFinite(data.fractionCovered) || !Number.isFinite(data.activeMs)) {
     return;
   }
-  const fraction = Math.max(0, Math.min(1, data.fractionCovered));
-  const activeMs = Math.round(Math.max(0, Math.min(MAX_SESSION_MS, data.activeMs)));
+  const fraction = clamp(data.fractionCovered, 0, 1);
+  const activeMs = Math.round(clamp(data.activeMs, 0, MAX_SESSION_MS));
   if (fraction <= 0 || activeMs <= 0) return;
 
   const item = await prisma.item.findFirst({

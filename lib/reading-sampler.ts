@@ -34,6 +34,21 @@ export const FLUSH_INTERVAL_MS = 60_000;
 export type PendingSample = { fractionCovered: number; activeMs: number };
 
 /**
+ * A sample that has been taken out of the sampler and is on its way to the
+ * server, plus the means to hand it back if it never arrives.
+ */
+export type TakenSample = {
+  sample: PendingSample;
+  /**
+   * Returns the sitting to the sampler after a failed send, so a later
+   * flush carries it. Does nothing if another sample has been taken since:
+   * that one already covers the ground from here onwards, and rewinding
+   * behind it would send the same words twice.
+   */
+  putBack(): void;
+};
+
+/**
  * Accumulates one reader's active time and forward progress through an item,
  * and decides when there is enough of both to be worth recording.
  *
@@ -45,6 +60,9 @@ export class ReadingSampler {
   private activeMs = 0;
   private sampledMaxPercent: number;
   private lastActivityAt: number;
+  // Bumped by every take() and by restart(), so a putBack() arriving late
+  // can tell whether the ground it wants back is still its own to claim.
+  private generation = 0;
 
   constructor(
     private readonly wordCount: number,
@@ -73,7 +91,7 @@ export class ReadingSampler {
    * clear the bar, rather than having each minute thrown away for being too
    * small on its own. Only an actual sample resets the counters.
    */
-  take(maxPercent: number): PendingSample | null {
+  take(maxPercent: number): TakenSample | null {
     if (this.wordCount <= 0) return null;
     const fractionCovered = (maxPercent - this.sampledMaxPercent) / 100;
     if (fractionCovered <= 0) return null;
@@ -81,9 +99,19 @@ export class ReadingSampler {
     if (fractionCovered * this.wordCount < MIN_SAMPLE_WORDS) return null;
 
     const sample = { fractionCovered, activeMs: this.activeMs };
+    const previousMax = this.sampledMaxPercent;
+    const generation = ++this.generation;
     this.activeMs = 0;
     this.sampledMaxPercent = maxPercent;
-    return sample;
+
+    return {
+      sample,
+      putBack: () => {
+        if (generation !== this.generation) return;
+        this.activeMs += sample.activeMs;
+        this.sampledMaxPercent = previousMax;
+      },
+    };
   }
 
   /**
@@ -94,5 +122,6 @@ export class ReadingSampler {
   restart(): void {
     this.activeMs = 0;
     this.sampledMaxPercent = 0;
+    this.generation++;
   }
 }

@@ -95,25 +95,43 @@ export function ProgressTracker({
 
     // An article shorter than the viewport reaches 100% before it has been
     // read, so scroll depth says nothing about its pace and it is left out
-    // of the estimate entirely. Set once the geometry is known.
-    let scrollable = false;
+    // of the estimate entirely.
+    //
+    // Asked of the live geometry every time rather than latched once at
+    // startup. The height a long article reports in its first frames is not
+    // reliable — the restore below already gives up after
+    // RESTORE_MAX_WAIT_MS and sometimes measures a page that has not laid
+    // out yet — and a latched `false` from that moment would silently
+    // switch off sampling for the whole visit to an article that scrolls
+    // perfectly well.
+    function isScrollable() {
+      return scroller !== null && scroller.scrollHeight > scroller.clientHeight;
+    }
 
     function markActivity() {
       sampler.markActivity(performance.now());
     }
 
     function onTick() {
-      if (navigatingAway || !scrollable) return;
+      if (navigatingAway || !isScrollable()) return;
       if (document.visibilityState !== "visible") return;
       sampler.tick(performance.now());
     }
 
     function flushSession() {
-      if (!scrollable) return;
-      const sample = sampler.take(maxPercentRef.current);
-      if (!sample) return;
-      startTransition(() => {
-        recordReadingSession({ itemId, ...sample });
+      if (!isScrollable()) return;
+      const taken = sampler.take(maxPercentRef.current);
+      if (!taken) return;
+      startTransition(async () => {
+        try {
+          await recordReadingSession({ itemId, ...taken.sample });
+        } catch {
+          // The send did not land — a tab closing mid-flight is the ordinary
+          // way this happens, since the flush on the way out is the one most
+          // likely to be cut off. take() has already cleared the counters, so
+          // without handing the sitting back it would be lost for good.
+          taken.putBack();
+        }
       });
     }
 
@@ -213,7 +231,6 @@ export function ProgressTracker({
 
     waitForStableHeight(() => {
       const { maxScroll } = measure();
-      scrollable = maxScroll > 0;
       if (
         maxScroll > 0 &&
         initialProgress > 0 &&
