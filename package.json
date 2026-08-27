@@ -6,9 +6,11 @@
     "dev": "next dev",
     "build": "node scripts/migrate-deploy.mjs && next build",
     "start": "next start",
+    "preview": "next build && next start",
     "lint": "eslint",
     "test": "node --import tsx --test \"test/*.test.ts\" \"test/*.test.tsx\"",
     "typecheck": "tsc --noEmit",
+    "typecheck:sw": "tsc --noEmit -p tsconfig.sw.json",
     "db:seed": "tsx prisma/seed.ts",
     "check:pdf-text": "node --import tsx --test \"test/pdf-text.test.ts\"",
     "postinstall": "prisma generate && node scripts/copy-pdf-worker.mjs"
@@ -31,13 +33,16 @@
     "react-dom": "19.2.8"
   },
   "devDependencies": {
+    "@serwist/turbopack": "^9.5.12",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/pg": "^8.21.0",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "esbuild": "^0.28.2",
     "eslint": "^9",
     "eslint-config-next": "16.3.0",
+    "serwist": "^9.5.12",
     "tailwindcss": "^4",
     "tsx": "^4.23.12",
     "typescript": "^5"

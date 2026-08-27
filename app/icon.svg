@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Perishing Reads">
+  <defs>
+    <clipPath id="pl"><path d="M56.32 81.92 L247.04 137.22 L247.04 395.26 L56.32 450.56 Z"></path></clipPath>
+    <clipPath id="pr"><path d="M264.96 137.22 L456.32 81.92 L456.32 450.56 L264.96 395.26 Z"></path></clipPath>
+  </defs>
+  <rect width="512" height="512" rx="114.7" fill="#faf9f5"></rect>
+  <path d="M56.32 81.92 L247.04 137.22 L247.04 395.26 L56.32 450.56 Z" fill="#171613"></path>
+  <path d="M264.96 137.22 L456.32 81.92 L456.32 450.56 L264.96 395.26 Z" fill="#171613"></path>
+  <rect clip-path="url(#pl)" x="56.32" y="225.69" width="190.72" height="70.04" fill="#fbe488"></rect>
+  <rect clip-path="url(#pr)" x="264.96" y="225.69" width="191.36" height="70.04" fill="#fbe488"></rect>
+</svg>
