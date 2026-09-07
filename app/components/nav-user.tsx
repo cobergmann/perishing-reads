@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { signOut } from "@/app/auth/actions";
+import { SignOutForm } from "./sign-out-form";
 import { useDismissable } from "@/lib/use-dismissable";
 import {
   READER_STATUS_SLOT_ID,
@@ -17,6 +17,9 @@ const links = [
 ];
 
 export type ProfileMenuProps = {
+  // Needed to name the local database this account's copy lives in, so
+  // signing out can delete that one and leave any other account's alone.
+  userId: string;
   email: string;
   username: string | null;
   firstName: string | null;
@@ -90,6 +93,7 @@ export function NavLinks() {
 }
 
 export function ProfileMenu({
+  userId,
   email,
   username,
   firstName,
@@ -140,15 +144,7 @@ export function ProfileMenu({
             Account
           </Link>
           <div className="border-t border-border" />
-          <form action={signOut}>
-            <button
-              type="submit"
-              role="menuitem"
-              className="block w-full px-3 py-2 text-left text-sm text-foreground hover:bg-border/40"
-            >
-              Sign out
-            </button>
-          </form>
+          <SignOutForm userId={userId} />
         </div>
       )}
     </div>
