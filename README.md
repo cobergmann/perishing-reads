@@ -23,8 +23,10 @@ Every item needs an author before it can be saved; if there genuinely isn't
 one, tick **Unknown** rather than inventing something. Title, author, and
 source type are all editable on the review screen before saving.
 
-**Reading and highlighting.** Release a selection and the highlight is saved
-immediately — no confirm step. A small toolbar appears offering **Undo**,
+**Reading and highlighting.** An article renders from this device's own copy
+of it first and the server's second, so reopening something you have read
+before appears without waiting on a round trip. Release a selection and the
+highlight is saved immediately — no confirm step. A small toolbar appears offering **Undo**,
 **Copy** and **Note** on a fresh highlight, or **Copy**, **Note** and
 **Delete** when you tap one that already exists. Articles track reading
 progress as you scroll.
@@ -293,13 +295,17 @@ differs.
 
 ## Known limitations
 
-- **Offline reading isn't built yet.** The service worker caches the app's
-  own assets and an offline fallback page, which is what makes the installed
-  app start without a network. It deliberately caches no page content: a
-  Cache Storage entry is keyed by URL and nothing else, so caching a rendered
-  page would serve one account's library to whoever opened the browser next.
-  Downloading items to read offline needs a per-account local store, which is
-  the next piece of work.
+- **Nothing is downloadable for offline reading yet.** The reader keeps a
+  copy of each article it opens, so reopening one paints from this device
+  rather than from a round trip — but only for articles already visited, and
+  the service worker still will not serve the page itself without a network.
+  Choosing items to keep, and reading them with the network off, is the next
+  piece of work.
+- **The service worker deliberately caches no page content.** A Cache Storage
+  entry is keyed by URL and nothing else, so caching a rendered page would
+  serve one account's library to whoever opened the browser next. This is why
+  the reader page carries no article: it is the same HTML for everybody, and
+  what belongs to a reader is fetched into it afterwards.
 - **PDFs will not be downloadable for offline reading.** Deliberate, to keep
   the first version of offline support to a size worth shipping. pdf.js's
   runtime assets are excluded from the worker's precache for the same reason —
@@ -347,7 +353,8 @@ differs.
 Next.js (App Router) · Prisma + Postgres · Supabase (auth + file storage) ·
 Tailwind CSS · `@mozilla/readability` for URL extraction · `pdfjs-dist` for
 rendering, extracting, and highlighting PDFs in the browser · Serwist
-(`@serwist/turbopack`) for the service worker.
+(`@serwist/turbopack`) for the service worker · Dexie over IndexedDB for the
+reader's own copy of what it has open.
 
 Serwist is wired through a Route Handler rather than a bundler plugin
 (`app/[path]/route.ts`), because Turbopack — the default bundler since

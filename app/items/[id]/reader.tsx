@@ -90,8 +90,8 @@ type SavingRect = { top: number; left: number; width: number; height: number };
 
 // Captured once, in coordinates relative to the reader container, at the
 // moment a selection is released — a plain snapshot rather than a live
-// Range. The saving highlight has to survive until router.refresh() swaps
-// in the real <mark>, and that refresh restructures the paragraph's DOM
+// Range. The saving highlight has to survive until the refetched payload
+// swaps in the real <mark>, and that re-render restructures the paragraph's DOM
 // (a single text node splits into pre/mark/post nodes once it gets its
 // first highlight) — a live Range's endpoints get silently re-resolved
 // against whatever ends up at those node/offset pairs, which is what
@@ -110,10 +110,12 @@ function captureSavingRects(container: HTMLElement, range: Range): SavingRect[] 
 export function Reader({
   itemId,
   highlightsById,
+  onChanged,
   children,
 }: {
   itemId: string;
   highlightsById: Record<string, HighlightInfo>;
+  onChanged: () => void;
   children: ReactNode;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -123,6 +125,7 @@ export function Reader({
   const { pending, createAndShow, showExisting, overlay } = useHighlightPopover({
     itemId,
     highlightsById,
+    onChanged,
     onUndo: () => {
       setSavingRects(null);
       awaitingCreateRefreshRef.current = false;
@@ -167,8 +170,8 @@ export function Reader({
   // say where the highlight was. Doing it here covers both, and can centre
   // the passage rather than leaving it against the edge.
   //
-  // Mount and hashchange only: a router.refresh() after saving a highlight
-  // must not drag the reader back to whatever the URL still points at.
+  // Mount and hashchange only: the re-render after saving a highlight must
+  // not drag the reader back to whatever the URL still points at.
   useEffect(() => {
     function jumpToTarget() {
       const highlightId = targetHighlightId();
@@ -185,9 +188,9 @@ export function Reader({
 
   // The saving-highlight rects applied on release are what make a
   // just-created highlight appear instantly. They have to survive past the
-  // server-action write and stay up until router.refresh() actually commits
-  // the real <mark>-rendered content — otherwise there's a visible gap (text
-  // briefly reverts to unhighlighted) while the refresh round trip is in
+  // server-action write and stay up until the refetched payload actually
+  // commits the real <mark>-rendered content — otherwise there's a visible gap
+  // (text briefly reverts to unhighlighted) while that round trip is in
   // flight, which is much more noticeable on a slow deploy than it is
   // locally.
   useEffect(() => {
