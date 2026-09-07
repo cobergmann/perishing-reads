@@ -303,9 +303,12 @@ differs.
   piece of work.
 - **The service worker deliberately caches no page content.** A Cache Storage
   entry is keyed by URL and nothing else, so caching a rendered page would
-  serve one account's library to whoever opened the browser next. This is why
-  the reader page carries no article: it is the same HTML for everybody, and
-  what belongs to a reader is fetched into it afterwards.
+  serve one account's reading to whoever opened the browser next. This is why
+  neither the reader page nor the header carries anything belonging to an
+  account: every page's HTML is the same for everybody, and who you are is
+  fetched into it afterwards. The library and highlights lists are the
+  exception — they still render their titles on the server, which is why they
+  are not candidates for caching.
 - **PDFs will not be downloadable for offline reading.** Deliberate, to keep
   the first version of offline support to a size worth shipping. pdf.js's
   runtime assets are excluded from the worker's precache for the same reason —
