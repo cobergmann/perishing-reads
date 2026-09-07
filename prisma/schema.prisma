@@ -72,6 +72,12 @@ model Highlight {
   note        String?
   createdAt   DateTime @default(now())
 
+  // One highlight per exact span, enforced here rather than by the read
+  // before the write it replaces. That read could always be raced; what makes
+  // it matter now is that a queue flushing after a spell offline sends its
+  // writes together, and two devices can have highlighted the same passage
+  // without having agreed on an id.
+  @@unique([itemId, startOffset, endOffset])
   @@index([itemId])
 }
 
