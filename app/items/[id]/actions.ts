@@ -1,9 +1,23 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { Prisma } from "@prisma/client";
 import { clamp } from "@/lib/clamp";
 import { prisma } from "@/lib/prisma";
 import { requireUserId } from "@/lib/supabase/dal";
+import {
+  isValidSpan,
+  resolveCreate,
+  type CreateResolution,
+  type Span,
+} from "@/lib/highlight-write";
+
+// P2002 is Prisma's "unique constraint failed", whichever constraint it was.
+function isUniqueViolation(error: unknown): boolean {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002"
+  );
+}
 
 // Both writes below reach a highlight by id alone, so ownership has to be
 // established through its item before either of them touches it.
@@ -17,58 +31,98 @@ async function requireOwnedHighlight(highlightId: string) {
   return highlight;
 }
 
+/**
+ * Saves a highlight the reader has just made.
+ *
+ * The id comes from the client, which is what makes this safe to send twice.
+ * A write whose response was lost — a tab closed mid-flight today, a queue
+ * flushed after a spell offline later — is retried carrying the same id, and
+ * the second attempt finds its own row already there rather than making a
+ * second one.
+ *
+ * The caller is told which of those happened, because it changes what the
+ * reader is offered next: see resolveCreate in lib/highlight-write.ts.
+ */
 export async function createHighlight(data: {
+  id: string;
   itemId: string;
   text: string;
   startOffset: number;
   endOffset: number;
   note: string | null;
-}) {
+}): Promise<CreateResolution> {
   const userId = await requireUserId();
   const item = await prisma.item.findFirst({
     where: { id: data.itemId, userId },
     select: { content: true },
   });
   if (!item) throw new Error("Item not found.");
-  if (
-    data.startOffset < 0 ||
-    data.endOffset > item.content.length ||
-    data.startOffset >= data.endOffset
-  ) {
+
+  const span = { startOffset: data.startOffset, endOffset: data.endOffset };
+  if (!isValidSpan(span, item.content.length)) {
     throw new Error("Invalid selection.");
   }
 
-  // Highlighting the same span twice makes the same highlight, not a second
-  // one. Two identical rows are indistinguishable in the highlights list and
-  // share a single <mark> in the reader, so the passage would have to be
-  // deleted twice to be rid of it — with the first delete looking like it
-  // did nothing. Hand back the one that is already there instead.
-  const duplicate = await prisma.highlight.findFirst({
-    where: {
-      itemId: data.itemId,
-      startOffset: data.startOffset,
-      endOffset: data.endOffset,
-    },
-    select: { id: true },
-  });
-  if (duplicate) return { id: duplicate.id, existing: true };
+  const resolution = await resolveAgainstStore(userId, data.id, data.itemId, span);
+  if (resolution.outcome !== "created") return resolution;
 
-  const created = await prisma.highlight.create({
-    data: {
-      itemId: data.itemId,
-      text: data.text,
-      startOffset: data.startOffset,
-      endOffset: data.endOffset,
-      note: data.note,
-    },
-    select: { id: true },
-  });
+  try {
+    await prisma.highlight.create({
+      data: {
+        id: data.id,
+        itemId: data.itemId,
+        text: data.text,
+        startOffset: data.startOffset,
+        endOffset: data.endOffset,
+        note: data.note,
+      },
+      select: { id: true },
+    });
+  } catch (error) {
+    // Two sends of the same passage can both get past the reads above before
+    // either of them writes. The unique index is what stops the second one,
+    // and asking the store again now that it has settled turns the loss into
+    // the same answer a slower request would have got.
+    if (isUniqueViolation(error)) {
+      return resolveAgainstStore(userId, data.id, data.itemId, span);
+    }
+    throw error;
+  }
 
   revalidatePath(`/items/${data.itemId}`);
   revalidatePath("/highlights");
   revalidatePath("/");
 
-  return { id: created.id, existing: false };
+  return { outcome: "created", id: data.id };
+}
+
+// The two rows that can stand in the way of a create, read together and
+// handed to the decision table. Ownership is established through the item,
+// so a highlight stored under this id by another account is invisible here
+// and the create that follows fails on the primary key instead.
+async function resolveAgainstStore(
+  userId: string,
+  requestedId: string,
+  itemId: string,
+  span: Span,
+): Promise<CreateResolution> {
+  const [storedUnderSameId, spanHolder] = await Promise.all([
+    prisma.highlight.findFirst({
+      where: { id: requestedId, item: { userId } },
+      select: { startOffset: true, endOffset: true },
+    }),
+    prisma.highlight.findFirst({
+      where: { itemId, ...span },
+      select: { id: true },
+    }),
+  ]);
+
+  return resolveCreate({
+    requestedId,
+    span,
+    storedUnderSameId,
+    spanHolderId: spanHolder?.id ?? null,
+  });
 }
 
 export async function updateHighlightNote(data: {
@@ -131,6 +185,7 @@ const MAX_SESSION_MS = 2 * 60 * 60 * 1000;
  * the item contains.
  */
 export async function recordReadingSession(data: {
+  id: string;
   itemId: string;
   fractionCovered: number;
   activeMs: number;
@@ -153,10 +208,24 @@ export async function recordReadingSession(data: {
   const words = Math.round(item.wordCount * fraction);
   if (words <= 0) return;
 
+  // A sitting the sampler handed back after a failed send comes round again
+  // under the id it already had, carrying at least as much time and ground as
+  // the attempt that failed (see ReadingSampler.take). So a repeat is not
+  // ignored: it replaces. That is what keeps a send whose response was lost
+  // from being counted twice — which, before ids, is exactly what putBack()
+  // caused, quietly making the reader look faster than they are.
+  const stored = await prisma.readingSession.findUnique({
+    where: { id: data.id },
+    select: { userId: true },
+  });
+  if (stored && stored.userId !== userId) return;
+
   // No revalidatePath: the estimate moves slowly and every page that shows
   // it is already dynamic, so busting the router cache mid-read would only
   // buy a re-render the reader did not ask for.
-  await prisma.readingSession.create({
-    data: { userId, itemId: data.itemId, words, activeMs },
+  await prisma.readingSession.upsert({
+    where: { id: data.id },
+    create: { id: data.id, userId, itemId: data.itemId, words, activeMs },
+    update: { words, activeMs },
   });
 }

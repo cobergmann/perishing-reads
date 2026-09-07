@@ -12,6 +12,7 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import { copyText } from "@/lib/clipboard";
+import { newId } from "@/lib/id";
 import { scrollRoot } from "@/lib/scroll-root";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, FIELD } from "@/app/components/ui";
 import { createHighlight, deleteHighlight, updateHighlightNote } from "./actions";
@@ -284,10 +285,14 @@ export function useHighlightPopover({
     anchor: DOMRect;
   }) {
     const { text, startOffset, endOffset, anchor } = highlight;
+    // Minted here rather than by the server, so this write can be sent again
+    // — after a lost reply now, out of a queue later — without landing twice.
+    const id = newId();
     setPopover({ kind: "new", highlightId: null, text, anchor });
     startTransition(async () => {
       try {
-        const created = await createHighlight({
+        const result = await createHighlight({
+          id,
           itemId,
           text,
           startOffset,
@@ -296,14 +301,16 @@ export function useHighlightPopover({
         });
         setPopover((p) => {
           if (!p || p.kind !== "new" || p.text !== text) return p;
-          // The selection turned out to match a highlight that already
-          // exists, so nothing was created — offering Undo here would delete
-          // a highlight (and any note on it) the reader made earlier. Show
-          // the toolbar for the existing one instead.
-          if (created.existing) {
-            return { kind: "existing", highlightId: created.id, text, anchor };
+          // Only a highlight this gesture actually created may be undone.
+          // "merged" means the passage was already highlighted, and undoing
+          // would delete a highlight (and any note on it) made earlier and
+          // deliberately; "replayed" means this same write had already
+          // landed. Both show the toolbar for the highlight that is there.
+          if (result.outcome === "created") {
+            return { ...p, highlightId: result.id };
           }
-          return { ...p, highlightId: created.id };
+          if (result.outcome === "id-conflict") return null;
+          return { kind: "existing", highlightId: result.id, text, anchor };
         });
       } finally {
         router.refresh();

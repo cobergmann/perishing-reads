@@ -1,3 +1,4 @@
+import { newId } from "./id";
 import { MIN_SAMPLE_MS, MIN_SAMPLE_WORDS } from "./reading-speed";
 
 // How reading time is measured for the personal reading-speed estimate.
@@ -38,6 +39,17 @@ export type PendingSample = { fractionCovered: number; activeMs: number };
  * server, plus the means to hand it back if it never arrives.
  */
 export type TakenSample = {
+  /**
+   * Names this sitting for the server, and survives a putBack() so the retry
+   * is recognisable as the same sitting rather than a second one.
+   *
+   * It has to, because putBack() cannot tell a send that failed from a send
+   * that arrived and lost its reply. Under a fresh id the second case files
+   * the same reading twice and the reader's measured pace creeps upward;
+   * under the carried id the server replaces the earlier row with this one,
+   * which is always the larger of the two.
+   */
+  id: string;
   sample: PendingSample;
   /**
    * Returns the sitting to the sampler after a failed send, so a later
@@ -63,11 +75,20 @@ export class ReadingSampler {
   // Bumped by every take() and by restart(), so a putBack() arriving late
   // can tell whether the ground it wants back is still its own to claim.
   private generation = 0;
+  // Set by a putBack() and spent by the next take(): the id of the sitting
+  // that was handed back, so the retry goes out under it.
+  private carriedId: string | null = null;
 
+  /**
+   * `makeId` is injected rather than reached for so the rules here stay
+   * exercisable without a crypto implementation, in the same spirit as the
+   * clock being passed in rather than read.
+   */
   constructor(
     private readonly wordCount: number,
     startPercent: number,
     startedAt: number,
+    private readonly makeId: () => string = newId,
   ) {
     this.sampledMaxPercent = startPercent;
     this.lastActivityAt = startedAt;
@@ -101,15 +122,19 @@ export class ReadingSampler {
     const sample = { fractionCovered, activeMs: this.activeMs };
     const previousMax = this.sampledMaxPercent;
     const generation = ++this.generation;
+    const id = this.carriedId ?? this.makeId();
+    this.carriedId = null;
     this.activeMs = 0;
     this.sampledMaxPercent = maxPercent;
 
     return {
+      id,
       sample,
       putBack: () => {
         if (generation !== this.generation) return;
         this.activeMs += sample.activeMs;
         this.sampledMaxPercent = previousMax;
+        this.carriedId = id;
       },
     };
   }
@@ -123,5 +148,9 @@ export class ReadingSampler {
     this.activeMs = 0;
     this.sampledMaxPercent = 0;
     this.generation++;
+    // The sitting that id named is gone with the progress it measured, so a
+    // later take() must not send the reread out under it — the server would
+    // treat the reread as a correction to reading that no longer counts.
+    this.carriedId = null;
   }
 }

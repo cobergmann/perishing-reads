@@ -124,7 +124,7 @@ export function ProgressTracker({
       if (!taken) return;
       startTransition(async () => {
         try {
-          await recordReadingSession({ itemId, ...taken.sample });
+          await recordReadingSession({ id: taken.id, itemId, ...taken.sample });
         } catch {
           // The send did not land — a tab closing mid-flight is the ordinary
           // way this happens, since the flush on the way out is the one most
