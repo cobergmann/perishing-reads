@@ -2,6 +2,7 @@
 
 import { signOut } from "@/app/auth/actions";
 import { purgeAccount } from "@/lib/local/store";
+import { forgetRememberedAccount } from "@/lib/supabase/client";
 
 // Signing out has to take this account's local copy with it. The server drops
 // the session, but IndexedDB belongs to the browser, and on a shared device
@@ -17,6 +18,10 @@ import { purgeAccount } from "@/lib/local/store";
 const PURGE_TIMEOUT_MS = 3_000;
 
 async function purgeWithoutBlockingSignOut(userId: string) {
+  // Forgotten first, and unconditionally: it is the pointer the reader uses
+  // to find its own store while the session is expired, so leaving it behind
+  // would outlast the data it names.
+  forgetRememberedAccount();
   try {
     await Promise.race([
       purgeAccount(userId),

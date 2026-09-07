@@ -1,4 +1,5 @@
 import Dexie from "dexie";
+import { UNKNOWN_READING_SPEED, type ReadingSpeed } from "@/lib/reading-speed";
 import {
   forgetLocalDb,
   localDbName,
@@ -87,4 +88,32 @@ export async function purgeAccount(userId: string): Promise<void> {
   openLocalDb(userId).close();
   forgetLocalDb(userId);
   await Dexie.delete(name);
+}
+
+// --- account-level state ----------------------------------------------
+
+const READING_SPEED_KEY = "readingSpeed";
+
+/**
+ * The reader's measured pace, as the server last computed it.
+ *
+ * Kept locally so the header can still say how long is left of an article
+ * with no network. It is only ever written from a server payload — the
+ * sessions it is derived from are not all on this device, so recomputing it
+ * here would produce a different, worse number from a fraction of the
+ * evidence.
+ */
+export async function saveReadingSpeed(
+  userId: string,
+  speed: ReadingSpeed,
+): Promise<void> {
+  const db = openLocalDb(userId);
+  await db.meta.put({ key: READING_SPEED_KEY, value: speed });
+}
+
+/** The last known reading speed, or an unconfident one if none is stored. */
+export async function readReadingSpeed(userId: string): Promise<ReadingSpeed> {
+  const db = openLocalDb(userId);
+  const row = await db.meta.get(READING_SPEED_KEY);
+  return (row?.value as ReadingSpeed | undefined) ?? UNKNOWN_READING_SPEED;
 }

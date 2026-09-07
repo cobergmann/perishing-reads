@@ -1,11 +1,27 @@
 import type { ReactNode } from "react";
-import type { Highlight } from "@prisma/client";
 import type { Block, BlockType, Formatting, InlineSpan } from "./formatting";
 import { ArticleImage } from "@/app/items/[id]/article-image";
 import { highlightAnchorId } from "./highlight-anchor";
 import { clamp } from "./clamp";
 
 const IMAGE_PATTERN = /^!\[([^\]]*)\]\((.+)\)$/;
+
+/**
+ * The only part of a highlight this renderer needs: where it starts, where it
+ * ends, and what to call it.
+ *
+ * Structural rather than Prisma's `Highlight` so the same function serves the
+ * server's rows and the local store's copies without either being converted
+ * into the other's shape first. That is the whole point — highlights are
+ * anchored by character offset, so two renderers disagreeing by one character
+ * would paint over the wrong words, and would look entirely plausible doing
+ * it. There is one renderer, and this is the shape it asks for.
+ */
+export type AnchoredHighlight = {
+  id: string;
+  startOffset: number;
+  endOffset: number;
+};
 
 type FinalSegment = {
   start: number;
@@ -32,7 +48,7 @@ type FinalSegment = {
 function buildSegments(
   paraText: string,
   paraStart: number,
-  highlights: Highlight[],
+  highlights: AnchoredHighlight[],
   spans: InlineSpan[],
 ): FinalSegment[] {
   const paraEnd = paraStart + paraText.length;
@@ -167,7 +183,7 @@ type RenderedItem = {
 
 export function renderParagraphs(
   content: string,
-  highlights: Highlight[],
+  highlights: AnchoredHighlight[],
   formatting?: Formatting | null,
 ) {
   let offset = 0;

@@ -10,7 +10,6 @@ import {
   useTransition,
   type ReactNode,
 } from "react";
-import { useRouter } from "next/navigation";
 import { copyText } from "@/lib/clipboard";
 import { newId } from "@/lib/id";
 import { scrollRoot } from "@/lib/scroll-root";
@@ -108,11 +107,19 @@ function positionPopover(el: HTMLElement, anchor: DOMRect) {
 export function useHighlightPopover({
   itemId,
   highlightsById,
+  onChanged,
   onUndo,
   onDeleteExisting,
 }: {
   itemId: string;
   highlightsById: Record<string, HighlightInfo>;
+  // Called after every write lands. This replaced router.refresh(): the page
+  // around the reader no longer holds the article, so re-rendering it from
+  // the server would bring back nothing. What has to happen instead is that
+  // the screen refetches its payload and rewrites the local copy — which is
+  // also what keeps this device's stored copy in step with a highlight made
+  // on it.
+  onChanged: () => void;
   // Called before the server round trip so each reader can take its own
   // highlight off the screen immediately rather than waiting for a refresh.
   onUndo?: () => void;
@@ -125,7 +132,6 @@ export function useHighlightPopover({
   const [noteDraft, setNoteDraft] = useState("");
   const [copyResult, setCopyResult] = useState<CopyResult | null>(null);
   const [pending, startTransition] = useTransition();
-  const router = useRouter();
 
   // A new highlight is saved (and its native selection cleared) the instant
   // the selection is released — there's no lingering browser selection for
@@ -313,7 +319,7 @@ export function useHighlightPopover({
           return { kind: "existing", highlightId: result.id, text, anchor };
         });
       } finally {
-        router.refresh();
+        onChanged();
       }
     });
   }
@@ -335,7 +341,7 @@ export function useHighlightPopover({
       try {
         await deleteHighlight({ highlightId });
       } finally {
-        router.refresh();
+        onChanged();
       }
     });
   }
@@ -369,7 +375,7 @@ export function useHighlightPopover({
     startTransition(async () => {
       await updateHighlightNote({ highlightId, note: noteDraft.trim() || null });
       setNoteTarget(null);
-      router.refresh();
+      onChanged();
     });
   }
 

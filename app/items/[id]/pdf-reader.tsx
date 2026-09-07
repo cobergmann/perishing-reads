@@ -118,18 +118,21 @@ export function PdfReader({
   contentLength,
   highlights,
   highlightsById,
+  onChanged,
 }: {
   itemId: string;
   fileUrl: string;
   contentLength: number;
   highlights: PdfHighlight[];
   highlightsById: Record<string, HighlightInfo>;
+  onChanged: () => void;
 }) {
-  // The signed URL is minted per request, so it differs on every server
-  // render — including the router.refresh() after each highlight is saved.
-  // Left as an effect dependency it would tear the whole document down and
-  // re-rasterise it every time the user highlights anything. The document
-  // behind the URL is immutable, so the first one is kept for the session.
+  // The signed URL is minted per request, so a second fetch produces a
+  // different string for the same file. Left as an effect dependency, any
+  // re-fetch would tear the whole document down and re-rasterise it. PdfLoader
+  // above now asks for it once per item, so that should not happen — but the
+  // document behind the URL is immutable, so holding the first one is free
+  // insurance against it ever happening again.
   const [documentUrl] = useState(fileUrl);
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -168,6 +171,7 @@ export function PdfReader({
   const { createAndShow, showExisting, overlay } = useHighlightPopover({
     itemId,
     highlightsById,
+    onChanged,
     onUndo: () => {
       pendingHighlightRef.current = null;
       unpaint(PENDING_ID);
@@ -485,11 +489,11 @@ export function PdfReader({
     };
   }, [documentUrl, contentLength, paintPage, goToTarget]);
 
-  // Repaint when the highlight list changes (a save or delete landing via
-  // router.refresh()).
+  // Repaint when the highlight list changes (a save or delete landing as a
+  // refetched payload).
   useEffect(() => {
     highlightsRef.current = highlights;
-    // The refresh that carries a new highlight also retires its stand-in.
+    // The payload that carries a new highlight also retires its stand-in.
     pendingHighlightRef.current = null;
     for (const pageNum of slotsRef.current.keys()) paintPage(pageNum);
   }, [highlights, paintPage]);

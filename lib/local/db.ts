@@ -55,9 +55,23 @@ export type LocalHighlight = {
   createdAt: number;
 };
 
+/**
+ * Account-level state that is not about any one item, keyed by name.
+ *
+ * Today that is the reading speed, which the header needs to say how long is
+ * left of an article. It is a property of the reader rather than of the
+ * item, so it cannot ride along on one — and it has to be here rather than
+ * recomputed, because the sessions it is derived from live on the server.
+ */
+export type LocalMeta = {
+  key: string;
+  value: unknown;
+};
+
 export type LocalDb = Dexie & {
   items: EntityTable<LocalItem, "id">;
   highlights: EntityTable<LocalHighlight, "id">;
+  meta: EntityTable<LocalMeta, "key">;
 };
 
 const NAME_PREFIX = "perishing-reads";
@@ -94,6 +108,14 @@ export function openLocalDb(userId: string): LocalDb {
   db.version(1).stores({
     items: "id",
     highlights: "id, itemId",
+  });
+  // Declared as an upgrade rather than folded into version 1 so a store
+  // written by the previous version opens rather than being thrown away.
+  // Adding a table needs no data migration — Dexie creates it empty.
+  db.version(2).stores({
+    items: "id",
+    highlights: "id, itemId",
+    meta: "key",
   });
 
   open.set(name, db);

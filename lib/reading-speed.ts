@@ -93,14 +93,24 @@ function criticalValue(df: number): number {
  * sample is substantial, and weighting by length would let a single long
  * sitting — the one most likely to include a distraction — dominate.
  */
+/**
+ * What is known about a reader who has not been measured yet — and the answer
+ * the reader page falls back to when it has no stored estimate to show.
+ */
+export const UNKNOWN_READING_SPEED: ReadingSpeed = {
+  confident: false,
+  wpm: null,
+  sessions: 0,
+  words: 0,
+  relativeMargin: null,
+};
+
 export function estimateReadingSpeed(samples: ReadingSample[]): ReadingSpeed {
   const usable = samples.filter(isQualifyingSample);
   const sessions = usable.length;
   const words = usable.reduce((sum, s) => sum + s.words, 0);
 
-  if (sessions === 0) {
-    return { confident: false, wpm: null, sessions: 0, words: 0, relativeMargin: null };
-  }
+  if (sessions === 0) return UNKNOWN_READING_SPEED;
 
   const rates = usable.map(sampleWpm);
   const mean = rates.reduce((sum, r) => sum + r, 0) / sessions;
