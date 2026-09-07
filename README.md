@@ -209,6 +209,13 @@ origin, so no HTTPS flag is needed. Chrome's DevTools **Network > Offline**
 works too, but stopping the server is the more honest test — it fails the
 connection the same way a real outage does.
 
+**Reload the tab after every rebuild.** `npm run preview` builds and then
+serves, so a tab left open from before is still running the previous build's
+JavaScript against the new server. Nothing about that looks wrong — the page
+is there and it responds — so a change tested this way appears to have had no
+effect, and the obvious conclusion is that the change is broken. It is worth
+knowing that this failure looks exactly like a real one.
+
 ### Which database to point at
 
 `docker-compose.yml` starts a local Postgres if you want one:

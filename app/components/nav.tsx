@@ -41,8 +41,11 @@ export function NavUserFallback() {
 export async function NavUser() {
   const claims = await getClaims();
   const email = claims?.email ?? null;
+  // Both are needed below, and a menu without an id could not tell sign-out
+  // whose local copy to delete — so the absence of either is signed-out.
+  const userId = typeof claims?.sub === "string" ? claims.sub : null;
 
-  if (!email) {
+  if (!email || !userId) {
     return (
       <Link
         href="/login"
@@ -53,12 +56,13 @@ export async function NavUser() {
     );
   }
 
-  const profile = claims?.sub ? await getProfile(claims.sub) : null;
+  const profile = await getProfile(userId);
 
   return (
     <>
       <NavLinks />
       <ProfileMenu
+        userId={userId}
         email={email}
         username={profile?.username ?? null}
         firstName={profile?.firstName ?? null}
