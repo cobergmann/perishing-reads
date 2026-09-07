@@ -5,6 +5,7 @@ import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { Nav, NavUser, NavUserFallback, MobileNavGate } from "./components/nav";
 import { MobileNavFallback } from "./components/mobile-nav";
+import { ServiceWorker } from "./components/service-worker";
 import { SCROLL_ROOT_ID } from "@/lib/scroll-root";
 import "./globals.css";
 
@@ -39,9 +40,17 @@ export const metadata: Metadata = {
 // values instead of 0 — without it the tab bar's and header's safe-area
 // padding on notched/home-indicator devices is silently a no-op, and on a
 // phone that means the header sitting behind the status bar.
+// themeColor tints the OS chrome around an installed app — the iOS status bar,
+// the Android task-switcher header. The manifest can only carry one value, and
+// this app has two grounds, so a single colour would paint cream chrome above a
+// dark reader. These two follow the palette in globals.css instead.
 export const viewport: Viewport = {
   interactiveWidget: "resizes-content",
   viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#faf9f5" },
+    { media: "(prefers-color-scheme: dark)", color: "#171613" },
+  ],
 };
 
 // Deliberately not async. Nothing here may await: React cannot emit <html>
@@ -75,6 +84,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <Suspense fallback={<MobileNavFallback />}>
           <MobileNavGate />
         </Suspense>
+        <ServiceWorker />
         <Analytics />
         <SpeedInsights />
       </body>

@@ -86,6 +86,15 @@ articles' worth of highlights load at a time, with **Load more articles**
 below them — the page is cut by article rather than by highlight so a piece is
 never split across the boundary.
 
+**Installing it.** The app ships a web manifest and a service worker, so it
+can be installed to a phone's home screen or a desktop dock and launched in
+its own window. Once installed, the app's own shell starts without a network:
+opening it offline gets a page that says so, rather than the browser's error
+page.
+
+Being able to *read* offline is a separate thing and is not built yet — see
+the limitations below for exactly where the line currently sits.
+
 ### PDFs
 
 PDFs are not flattened into text. They're rendered page by page with
@@ -159,6 +168,10 @@ npm run typecheck
 ```
 
 ```bash
+npm run typecheck:sw
+```
+
+```bash
 npm run lint
 ```
 
@@ -169,6 +182,32 @@ browser: the PDF text assembly, article extraction, and the segment-and-mark
 building that turns stored offsets into the HTML a reader sees. Anything that
 needs a real selection, a rendered PDF page or a database is not in there and
 still has to be tried in the app.
+
+`npm run typecheck:sw` is separate because the service worker
+(`lib/sw.ts`) is compiled against `webworker` types rather than the DOM, and
+those two type libraries contradict each other on shared globals. It is
+excluded from the main `tsconfig.json` and covered by `tsconfig.sw.json`
+instead, so both have to be run to type-check the whole repo.
+
+### Exercising the offline behaviour
+
+The service worker is not registered by `npm run dev`, so offline support is
+invisible there. A worker that outlives a dev-server restart serves the
+previous build's hashed chunks to a build that no longer has them, which
+presents as the app failing to load rather than as a stale cache.
+
+Use a production build instead:
+
+```bash
+npm run preview
+```
+
+Then, with the page open, stop that server and reload. Static assets and the
+`/offline` fallback are served from the worker's cache; anything that needs
+the network fails and lands on the fallback. `localhost` counts as a secure
+origin, so no HTTPS flag is needed. Chrome's DevTools **Network > Offline**
+works too, but stopping the server is the more honest test — it fails the
+connection the same way a real outage does.
 
 ### Which database to point at
 
@@ -247,6 +286,20 @@ differs.
 
 ## Known limitations
 
+- **Offline reading isn't built yet.** The service worker caches the app's
+  own assets and an offline fallback page, which is what makes the installed
+  app start without a network. It deliberately caches no page content: a
+  Cache Storage entry is keyed by URL and nothing else, so caching a rendered
+  page would serve one account's library to whoever opened the browser next.
+  Downloading items to read offline needs a per-account local store, which is
+  the next piece of work.
+- **PDFs will not be downloadable for offline reading.** Deliberate, to keep
+  the first version of offline support to a size worth shipping. pdf.js's
+  runtime assets are excluded from the worker's precache for the same reason —
+  they were 195 of 221 entries, several megabytes an install could never use.
+- **The service worker is disabled in `npm run dev`.** Offline behaviour can
+  only be exercised against a production build; see *Exercising the offline
+  behaviour* above.
 - **Scanned PDFs** render and can be read, but have no text layer, so nothing
   in them can be selected or highlighted. There's no OCR. The review screen
   says so before you save.
@@ -286,4 +339,9 @@ differs.
 
 Next.js (App Router) · Prisma + Postgres · Supabase (auth + file storage) ·
 Tailwind CSS · `@mozilla/readability` for URL extraction · `pdfjs-dist` for
-rendering, extracting, and highlighting PDFs in the browser.
+rendering, extracting, and highlighting PDFs in the browser · Serwist
+(`@serwist/turbopack`) for the service worker.
+
+Serwist is wired through a Route Handler rather than a bundler plugin
+(`app/[path]/route.ts`), because Turbopack — the default bundler since
+Next.js 16 — supports no webpack plugins, and `@serwist/next` is one.
