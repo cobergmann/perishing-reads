@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { getReaderPayload } from "@/app/items/[id]/reader-payload";
 import { currentAccountId } from "@/lib/supabase/client";
 import { requestPersistentStorage } from "@/lib/local/device";
+import { cacheReaderShell, evictReaderShell } from "@/lib/offline-cache";
 import {
   isDownloaded,
   markDownloaded,
@@ -72,6 +73,12 @@ export function DownloadControl({
       }
       await saveItem(userId, payload.item, payload.highlights);
       await markDownloaded(userId, itemId);
+      // The text alone is not enough. Downloading from the library means the
+      // reader has not opened the article, so the service worker has never
+      // seen its page — without this the words are on the device and the
+      // page that renders them is not, and it opens offline as the "you're
+      // offline" screen with its own content sitting in storage.
+      await cacheReaderShell(itemId);
       // Asked now rather than at startup: this is the first moment there is
       // anything worth keeping, so it is the first moment the question means
       // something to whoever is being asked.
@@ -93,6 +100,7 @@ export function DownloadControl({
     setState({ status: "working" });
     try {
       await removeDownload(userId, itemId);
+      await evictReaderShell(itemId);
       setState({ status: "off" });
       onDone?.();
     } catch {

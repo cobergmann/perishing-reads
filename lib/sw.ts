@@ -22,6 +22,7 @@ import {
   type SerwistGlobalConfig,
   type SerwistPlugin,
 } from "serwist";
+import { isRealShell, READER_SHELL_CACHE } from "./offline-cache";
 
 declare global {
   interface WorkerGlobalScope extends SerwistGlobalConfig {
@@ -31,23 +32,10 @@ declare global {
 
 declare const self: ServiceWorkerGlobalScope;
 
-/**
- * Stores a reader page only when it is actually a reader page.
- *
- * A request for /items/<id> without a session is answered by the proxy with
- * a redirect to /login, and a navigation's fetch turns that into an
- * `opaqueredirect` — status 0, no body, nothing readable. Left to itself
- * NetworkFirst stored that under the reader's own URL, so the item a reader
- * had downloaded would open offline as a blank page: not the article, not the
- * offline fallback, nothing. Caching the login page itself would be no
- * better.
- *
- * Anything that is not a plain 200 is therefore refused, and the cache keeps
- * whatever real shell it already had.
- */
+// Refuses anything that is not actually a reader page — see isRealShell for
+// what goes wrong otherwise. The cache keeps whatever real shell it had.
 const onlyRealShells: SerwistPlugin = {
-  cacheWillUpdate: async ({ response }) =>
-    response.status === 200 && !response.redirected ? response : null,
+  cacheWillUpdate: async ({ response }) => (isRealShell(response) ? response : null),
 };
 
 const serwist = new Serwist({
@@ -93,7 +81,7 @@ const serwist = new Serwist({
         request.mode === "navigate" &&
         url.pathname.startsWith("/items/"),
       handler: new NetworkFirst({
-        cacheName: "reader-shell",
+        cacheName: READER_SHELL_CACHE,
         plugins: [
           onlyRealShells,
           new ExpirationPlugin({
