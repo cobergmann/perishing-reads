@@ -1,13 +1,10 @@
 import Link from "next/link";
-import { getProfile } from "@/lib/profile";
-import { getClaims } from "@/lib/supabase/dal";
-import { NavLinks, ProfileMenu, HeaderShell } from "./nav-user";
-import { MobileNav } from "./mobile-nav";
+import { HeaderShell } from "./nav-user";
 
-// The header chrome needs nothing from Supabase or the database, so it must
-// not sit behind the same await as the user's identity — that await used to
-// live at the top of the root layout and held back the whole document,
-// <head> included, until the profile query came back.
+// The header chrome needs nothing from Supabase or the database. It used to
+// share a render with the user's identity, which is how that identity ended
+// up in the HTML of every page; the identity now fills itself in from the
+// browser (see nav-identity.tsx) and this is the static frame around it.
 //
 // The nav row is pinned to h-11 (the avatar's height — a 44px square, the
 // minimum recommended touch target) so the header measures the same whether
@@ -27,59 +24,4 @@ export function Nav({ children }: { children: React.ReactNode }) {
       </div>
     </HeaderShell>
   );
-}
-
-export function NavUserFallback() {
-  return (
-    <div
-      className="h-11 w-11 shrink-0 rounded-full border border-border"
-      aria-hidden
-    />
-  );
-}
-
-export async function NavUser() {
-  const claims = await getClaims();
-  const email = claims?.email ?? null;
-  // Both are needed below, and a menu without an id could not tell sign-out
-  // whose local copy to delete — so the absence of either is signed-out.
-  const userId = typeof claims?.sub === "string" ? claims.sub : null;
-
-  if (!email || !userId) {
-    return (
-      <Link
-        href="/login"
-        className="border border-border-strong px-3 py-1 text-foreground hover:bg-foreground hover:text-background transition-colors"
-      >
-        Sign in
-      </Link>
-    );
-  }
-
-  const profile = await getProfile(userId);
-
-  return (
-    <>
-      <NavLinks />
-      <ProfileMenu
-        userId={userId}
-        email={email}
-        username={profile?.username ?? null}
-        firstName={profile?.firstName ?? null}
-        lastName={profile?.lastName ?? null}
-      />
-    </>
-  );
-}
-
-// Below sm:, NavLinks hides itself (Library/Highlights/Add move into this
-// bottom bar instead) while ProfileMenu/Sign-in stays visible up top at
-// every width — this renders the bar alongside it. Gated on the same claims
-// check as NavUser — a signed-out visitor only ever sees /login or /signup,
-// which don't need it — and calling getClaims() again here is free, since
-// Next dedupes it against NavUser's call within the same request.
-export async function MobileNavGate() {
-  const claims = await getClaims();
-  if (!claims?.email) return null;
-  return <MobileNav />;
 }

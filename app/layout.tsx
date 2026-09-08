@@ -1,10 +1,9 @@
-import { Suspense } from "react";
 import type { Metadata, Viewport } from "next";
 import { Inter, Source_Serif_4 } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
-import { Nav, NavUser, NavUserFallback, MobileNavGate } from "./components/nav";
-import { MobileNavFallback } from "./components/mobile-nav";
+import { Nav } from "./components/nav";
+import { NavIdentity, MobileNavGate } from "./components/nav-identity";
 import { ServiceWorker } from "./components/service-worker";
 import { SCROLL_ROOT_ID } from "@/lib/scroll-root";
 import "./globals.css";
@@ -53,11 +52,12 @@ export const viewport: Viewport = {
   ],
 };
 
-// Deliberately not async. Nothing here may await: React cannot emit <html>
-// and <head> until the root layout returns, so an await at this level keeps
-// the stylesheet and script tags out of the first chunk and the browser
-// discovers them only once the server has finished the entire render. Every
-// piece of per-user data now hangs off a Suspense boundary further down.
+// Nothing here awaits anything, and nothing below it does either: the header
+// no longer resolves who is signed in during the render, so there is no
+// per-user data anywhere in this tree to suspend on. That is what makes every
+// page's HTML identical for every account, which is what allows a service
+// worker to cache one (see lib/sw.ts) — and it also means <html> and <head>
+// go out in the first chunk with nothing held back behind them.
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
@@ -69,9 +69,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           and <main> is the only thing that scrolls. */}
       <body className="flex h-full flex-col overflow-hidden">
         <Nav>
-          <Suspense fallback={<NavUserFallback />}>
-            <NavUser />
-          </Suspense>
+          <NavIdentity />
         </Nav>
         <main
           id={SCROLL_ROOT_ID}
@@ -81,9 +79,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             {children}
           </div>
         </main>
-        <Suspense fallback={<MobileNavFallback />}>
-          <MobileNavGate />
-        </Suspense>
+        <MobileNavGate />
         <ServiceWorker />
         <Analytics />
         <SpeedInsights />

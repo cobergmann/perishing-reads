@@ -11,8 +11,10 @@ import { localDbName } from "@/lib/local/db";
 import {
   listItems,
   purgeAccount,
+  readIdentity,
   readItem,
   removeItem,
+  saveIdentity,
   saveItem,
   type StoredItem,
 } from "@/lib/local/store";
@@ -192,4 +194,36 @@ test("the library lists most recently synced first", async () => {
   assert.deepEqual((await listItems(ALICE)).map((i) => i.id), ["new", "mid", "old"]);
 
   await purgeAccount(ALICE);
+});
+
+// --- the header's own copy of who you are ------------------------------
+
+const JANE = {
+  email: "jane@example.com",
+  username: "janedoe",
+  firstName: "Jane",
+  lastName: "Doe",
+};
+
+test("the header's identity survives so it can render with no network", async () => {
+  assert.equal(await readIdentity(ALICE), null);
+  await saveIdentity(ALICE, JANE);
+  assert.deepEqual(await readIdentity(ALICE), JANE);
+  await purgeAccount(ALICE);
+});
+
+test("one account's identity is not readable as another's", async () => {
+  // The header would otherwise greet whoever is signed in by the name of
+  // whoever was signed in last, which is the whole failure this store's
+  // separation exists to prevent.
+  await saveIdentity(ALICE, JANE);
+  assert.equal(await readIdentity(BOB), null);
+  await purgeAccount(ALICE);
+  await purgeAccount(BOB);
+});
+
+test("signing out takes the stored identity with it", async () => {
+  await saveIdentity(ALICE, JANE);
+  await purgeAccount(ALICE);
+  assert.equal(await readIdentity(ALICE), null);
 });

@@ -67,8 +67,23 @@ export async function currentAccountId(): Promise<string | null> {
       rememberAccount(id);
       return id;
     }
+
+    // A definitive "nobody" — asked, and answered. The remembered id must not
+    // stand in for that, or a session ending any way other than by signing
+    // out (an expiry, cleared cookies) would leave the header showing the
+    // last reader's name to whoever is sitting there now. Before the header
+    // was resolved in the browser the server answered this and no such window
+    // existed; this is what keeps it closed.
+    //
+    // Only while online, though. Offline the same empty answer means the
+    // token expired and the refresh could not reach anyone to ask, which is
+    // precisely the case the remembered id exists for.
+    if (navigator.onLine) {
+      forgetRememberedAccount();
+      return null;
+    }
   } catch {
-    // Offline, or storage unavailable — fall through to what we remember.
+    // Could not ask at all — fall through to what we remember.
   }
   return rememberedAccount();
 }

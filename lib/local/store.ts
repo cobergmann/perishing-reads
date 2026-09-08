@@ -1,5 +1,6 @@
 import Dexie from "dexie";
 import { UNKNOWN_READING_SPEED, type ReadingSpeed } from "@/lib/reading-speed";
+import type { NavIdentity } from "@/app/auth/identity";
 import {
   forgetLocalDb,
   localDbName,
@@ -116,4 +117,28 @@ export async function readReadingSpeed(userId: string): Promise<ReadingSpeed> {
   const db = openLocalDb(userId);
   const row = await db.meta.get(READING_SPEED_KEY);
   return (row?.value as ReadingSpeed | undefined) ?? UNKNOWN_READING_SPEED;
+}
+
+const IDENTITY_KEY = "navIdentity";
+
+/**
+ * The account's own name and email, as the header shows them.
+ *
+ * Kept locally for the same reason the reading speed is: the header has to
+ * render before — and eventually without — a round trip. It is the reader's
+ * own identity rather than anything private to the app, and it lives in the
+ * store that sign-out deletes.
+ */
+export async function saveIdentity(
+  userId: string,
+  identity: NavIdentity,
+): Promise<void> {
+  const db = openLocalDb(userId);
+  await db.meta.put({ key: IDENTITY_KEY, value: identity });
+}
+
+export async function readIdentity(userId: string): Promise<NavIdentity | null> {
+  const db = openLocalDb(userId);
+  const row = await db.meta.get(IDENTITY_KEY);
+  return (row?.value as NavIdentity | undefined) ?? null;
 }
