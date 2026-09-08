@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { getNavIdentity, type NavIdentity } from "@/app/auth/identity";
 import { currentAccountId } from "@/lib/supabase/client";
 import { readIdentity, saveIdentity } from "@/lib/local/store";
+import { sweepOtherAccounts } from "@/lib/local/device";
 import { NavLinks, ProfileMenu } from "./nav-user";
 import { MobileNav, MobileNavFallback } from "./mobile-nav";
 
@@ -56,6 +57,13 @@ function useAccount(): State {
   useEffect(() => {
     if (!userId) return;
     let cancelled = false;
+
+    // Once, on load, now that the app knows whose device this is: clear out
+    // any account that is not this one. Sign-out does this for the account
+    // signing out, but only if sign-out happens and only if no other tab is
+    // holding the database open — an expired session, or cookies cleared from
+    // the browser's settings, never runs it at all.
+    void sweepOtherAccounts(userId);
 
     (async () => {
       const stored = await readIdentity(userId);
