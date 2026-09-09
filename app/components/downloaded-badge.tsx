@@ -52,12 +52,21 @@ export function DownloadedBadge({ itemId }: { itemId: string }) {
 
   if (!kept) return null;
 
+  // The word costs about a third of a phone-width row, next to a progress
+  // badge and a menu button that are already there — enough to push a title
+  // into four wrapped lines. The arrow carries the meaning on its own once
+  // it has been seen beside the word on a wider screen, and the label stays
+  // available to a screen reader and to a long press either way.
   return (
     <span
-      className="inline-flex shrink-0 items-center gap-1 border border-border-strong px-1.5 py-0.5 text-xs text-muted"
+      className="inline-flex shrink-0 items-center gap-1 border border-border-strong px-1.5 py-0.5 text-xs whitespace-nowrap text-muted"
       title="Kept on this device — readable with no connection"
     >
-      <span aria-hidden>↓</span> Offline
+      <span aria-hidden>↓</span>
+      <span className="sr-only">Kept on this device</span>
+      <span aria-hidden className="hidden sm:inline">
+        Offline
+      </span>
     </span>
   );
 }
