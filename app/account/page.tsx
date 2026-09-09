@@ -13,6 +13,7 @@ import {
 import { stringParam } from "@/lib/search-params";
 import { getReadingSpeed } from "@/lib/reading-stats";
 import { describeConfidenceGap, formatDuration } from "@/lib/reading-speed";
+import { DownloadsSection } from "./downloads-section";
 import { checkUsernameAvailableForAccount, updateAccount } from "./actions";
 
 export default function AccountPage(props: PageProps<"/account">) {
@@ -27,6 +28,8 @@ export default function AccountPage(props: PageProps<"/account">) {
       <Suspense fallback={<SkeletonBlock className="h-24 w-full" />}>
         <ReadingSpeedSection />
       </Suspense>
+
+      <DownloadsSection />
     </div>
   );
 }

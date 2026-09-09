@@ -6,6 +6,7 @@ import { deleteItem } from "@/app/actions";
 import { resetProgress } from "@/app/items/[id]/actions";
 import { useDismissable } from "@/lib/use-dismissable";
 import { BUTTON_DANGER, BUTTON_SECONDARY } from "./ui";
+import { DownloadControl } from "./download-control";
 
 export function ItemActionsMenu({
   itemId,
@@ -89,6 +90,7 @@ export function ItemActionsMenu({
             </div>
           ) : (
             <>
+              <DownloadControl itemId={itemId} onDone={close} />
               {progress > 0 && (
                 <button
                   type="button"

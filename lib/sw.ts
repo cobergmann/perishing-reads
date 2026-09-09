@@ -15,11 +15,14 @@
 import {
   CacheFirst,
   ExpirationPlugin,
+  NetworkFirst,
   NetworkOnly,
   Serwist,
   type PrecacheEntry,
   type SerwistGlobalConfig,
+  type SerwistPlugin,
 } from "serwist";
+import { isRealShell, READER_SHELL_CACHE } from "./offline-cache";
 
 declare global {
   interface WorkerGlobalScope extends SerwistGlobalConfig {
@@ -28,6 +31,12 @@ declare global {
 }
 
 declare const self: ServiceWorkerGlobalScope;
+
+// Refuses anything that is not actually a reader page — see isRealShell for
+// what goes wrong otherwise. The cache keeps whatever real shell it had.
+const onlyRealShells: SerwistPlugin = {
+  cacheWillUpdate: async ({ response }) => (isRealShell(response) ? response : null),
+};
 
 const serwist = new Serwist({
   precacheEntries: self.__SW_MANIFEST,
@@ -55,9 +64,38 @@ const serwist = new Serwist({
       }),
     },
 
-    // Everything else — navigations, RSC payloads, Server Actions, Supabase —
-    // is fetched and never stored. Offline, a document request fails here and
-    // falls through to the /offline entry below.
+    // The reader page, and only the reader page.
+    //
+    // This is the one document allowed into a cache, and it took until the
+    // header stopped naming the signed-in reader for it to be allowed at all.
+    // What is stored is a shell: an item id and the code to render one. The
+    // article, the highlights, the progress and the reader's own name all
+    // arrive afterwards, out of a store that belongs to one account — none of
+    // it is in here, which is what makes a cache keyed by URL alone safe.
+    //
+    // A navigation only. A Server Action posts to this same path, and a POST
+    // carrying a highlight must never be answered from a cache.
+    {
+      matcher: ({ request, url, sameOrigin }) =>
+        sameOrigin &&
+        request.mode === "navigate" &&
+        url.pathname.startsWith("/items/"),
+      handler: new NetworkFirst({
+        cacheName: READER_SHELL_CACHE,
+        plugins: [
+          onlyRealShells,
+          new ExpirationPlugin({
+            maxEntries: 64,
+            maxAgeSeconds: 30 * 24 * 60 * 60,
+            maxAgeFrom: "last-used",
+          }),
+        ],
+      }),
+    },
+
+    // Everything else — other navigations, RSC payloads, Server Actions,
+    // Supabase — is fetched and never stored. Offline, a document request
+    // fails here and falls through to the /offline entry below.
     {
       matcher: () => true,
       handler: new NetworkOnly(),

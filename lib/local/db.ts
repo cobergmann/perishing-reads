@@ -43,6 +43,18 @@ export type LocalItem = {
   storagePath: string | null;
   /** When the server last confirmed this copy. */
   syncedAt: number;
+  /**
+   * When the reader asked to keep this one, or null if they never did.
+   *
+   * The reader already stores every article it opens, so without this
+   * "downloaded" would mean nothing — everything read once would qualify, and
+   * nothing could be deliberately kept or deliberately let go. A copy with no
+   * downloadedAt is a cache: useful while it lasts, and free to discard.
+   *
+   * Null rather than absent, and indexed: IndexedDB indexes skip null keys,
+   * so a query over this returns exactly the kept ones without a filter.
+   */
+  downloadedAt: number | null;
 };
 
 export type LocalHighlight = {
@@ -117,6 +129,23 @@ export function openLocalDb(userId: string): LocalDb {
     highlights: "id, itemId",
     meta: "key",
   });
+  // Adding an index needs the rows to have the field, so copies stored by an
+  // earlier version are stamped as not-downloaded on the way through. They
+  // were caches, and that is what they stay.
+  db.version(3)
+    .stores({
+      items: "id, downloadedAt",
+      highlights: "id, itemId",
+      meta: "key",
+    })
+    .upgrade((tx) =>
+      tx
+        .table<LocalItem>("items")
+        .toCollection()
+        .modify((item) => {
+          item.downloadedAt ??= null;
+        }),
+    );
 
   open.set(name, db);
   return db;

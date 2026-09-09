@@ -9,15 +9,20 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { localDbName } from "@/lib/local/db";
 import {
+  isDownloaded,
+  listDownloads,
   listItems,
+  markDownloaded,
   purgeAccount,
   readIdentity,
   readItem,
+  removeDownload,
   removeItem,
   saveIdentity,
   saveItem,
   type StoredItem,
 } from "@/lib/local/store";
+import { formatBytes } from "@/lib/local/device";
 
 const ALICE = "11111111-1111-4111-8111-111111111111";
 const BOB = "22222222-2222-4222-8222-222222222222";
@@ -36,6 +41,7 @@ function item(id: string, overrides: Partial<StoredItem["item"]> = {}) {
     pageCount: null,
     storagePath: null,
     syncedAt: 1,
+    downloadedAt: null,
     ...overrides,
   };
 }
@@ -226,4 +232,90 @@ test("signing out takes the stored identity with it", async () => {
   await saveIdentity(ALICE, JANE);
   await purgeAccount(ALICE);
   assert.equal(await readIdentity(ALICE), null);
+});
+
+// --- downloads --------------------------------------------------------
+
+test("opening an article is not the same as keeping it", async () => {
+  // The reader stores everything it opens. If that counted as downloaded,
+  // the word would mean nothing and nothing could be deliberately let go.
+  await saveItem(ALICE, item("read-once"), []);
+
+  assert.equal(await isDownloaded(ALICE, "read-once"), false);
+  assert.deepEqual(await listDownloads(ALICE), []);
+  assert.equal((await listItems(ALICE)).length, 1, "but the copy is still there");
+
+  await purgeAccount(ALICE);
+});
+
+test("keeping an article marks the copy already stored", async () => {
+  await saveItem(ALICE, item("keep-me"), []);
+  await markDownloaded(ALICE, "keep-me", 5_000);
+
+  assert.equal(await isDownloaded(ALICE, "keep-me"), true);
+  assert.deepEqual((await listDownloads(ALICE)).map((i) => i.id), ["keep-me"]);
+
+  await purgeAccount(ALICE);
+});
+
+test("refreshing a kept article does not quietly unpin it", async () => {
+  // The payload comes from the server, which knows nothing about what this
+  // device chose to keep — so it says null, every time the reader opens the
+  // article. If that won, a download would evaporate on being read.
+  await saveItem(ALICE, item("keep-me"), []);
+  await markDownloaded(ALICE, "keep-me", 5_000);
+
+  await saveItem(ALICE, item("keep-me", { syncedAt: 999 }), []);
+
+  assert.equal(await isDownloaded(ALICE, "keep-me"), true);
+  assert.equal((await readItem(ALICE, "keep-me"))?.item.syncedAt, 999);
+
+  await purgeAccount(ALICE);
+});
+
+test("removing a download gives the space back, not just the pin", async () => {
+  // "Remove download" that left the bytes behind would be a lie about what
+  // it did.
+  await saveItem(ALICE, item("drop-me"), [highlight("h1", "drop-me", 4, 9)]);
+  await markDownloaded(ALICE, "drop-me");
+
+  await removeDownload(ALICE, "drop-me");
+
+  assert.deepEqual(await listDownloads(ALICE), []);
+  assert.equal(await readItem(ALICE, "drop-me"), null);
+  assert.deepEqual(await listItems(ALICE), []);
+
+  await purgeAccount(ALICE);
+});
+
+test("downloads list most recently kept first", async () => {
+  await saveItem(ALICE, item("old"), []);
+  await saveItem(ALICE, item("new"), []);
+  await saveItem(ALICE, item("never"), []);
+  await markDownloaded(ALICE, "old", 100);
+  await markDownloaded(ALICE, "new", 300);
+
+  assert.deepEqual((await listDownloads(ALICE)).map((i) => i.id), ["new", "old"]);
+
+  await purgeAccount(ALICE);
+});
+
+test("one account's downloads are not another's", async () => {
+  await saveItem(ALICE, item("shared-id"), []);
+  await markDownloaded(ALICE, "shared-id");
+  await saveItem(BOB, item("shared-id"), []);
+
+  assert.equal(await isDownloaded(BOB, "shared-id"), false);
+  assert.deepEqual(await listDownloads(BOB), []);
+
+  await purgeAccount(ALICE);
+  await purgeAccount(BOB);
+});
+
+test("storage sizes read as sizes", () => {
+  assert.equal(formatBytes(512), "512 B");
+  assert.equal(formatBytes(1024), "1.0 KB");
+  assert.equal(formatBytes(1024 * 1024 * 3.5), "3.5 MB");
+  assert.equal(formatBytes(1024 * 1024 * 40), "40 MB");
+  assert.equal(formatBytes(1024 ** 3 * 2), "2.0 GB");
 });

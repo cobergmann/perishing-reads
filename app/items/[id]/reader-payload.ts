@@ -64,6 +64,9 @@ export async function getReaderPayload(
       pageCount: item.pageCount,
       storagePath: item.storagePath,
       syncedAt: Date.now(),
+      // The server has no idea what this device chose to keep, so it says
+      // nothing; saveItem preserves whatever was already stored.
+      downloadedAt: null,
     },
     highlights: item.highlights.map((h) => ({
       id: h.id,

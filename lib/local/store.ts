@@ -29,7 +29,11 @@ export async function saveItem(
 ): Promise<void> {
   const db = openLocalDb(userId);
   await db.transaction("rw", db.items, db.highlights, async () => {
-    await db.items.put(item);
+    // A refresh must not quietly unpin a download. The payload this arrives
+    // in comes from the server, which knows nothing about what this device
+    // chose to keep, so the stored answer wins over the incoming null.
+    const kept = (await db.items.get(item.id))?.downloadedAt ?? null;
+    await db.items.put({ ...item, downloadedAt: item.downloadedAt ?? kept });
     await db.highlights.where("itemId").equals(item.id).delete();
     if (highlights.length > 0) await db.highlights.bulkPut(highlights);
   });
@@ -141,4 +145,47 @@ export async function readIdentity(userId: string): Promise<NavIdentity | null> 
   const db = openLocalDb(userId);
   const row = await db.meta.get(IDENTITY_KEY);
   return (row?.value as NavIdentity | undefined) ?? null;
+}
+
+// --- downloads --------------------------------------------------------
+
+/**
+ * Marks a stored item as one the reader chose to keep.
+ *
+ * Separate from saving it because the two are different promises: saving is
+ * the reader having opened something, keeping is the reader saying it should
+ * survive not having a network. Only the second is a claim on the device's
+ * storage.
+ */
+export async function markDownloaded(
+  userId: string,
+  itemId: string,
+  at: number = Date.now(),
+): Promise<void> {
+  const db = openLocalDb(userId);
+  await db.items.update(itemId, { downloadedAt: at });
+}
+
+/**
+ * Gives back the space. The copy goes too, rather than merely losing its
+ * pin — "remove download" that left the bytes behind would be a lie about
+ * what it did.
+ */
+export async function removeDownload(userId: string, itemId: string): Promise<void> {
+  await removeItem(userId, itemId);
+}
+
+/** Every item this reader chose to keep, most recently kept first. */
+export async function listDownloads(userId: string): Promise<LocalItem[]> {
+  const db = openLocalDb(userId);
+  // Indexes skip null keys, so this is already only the kept ones.
+  const kept = await db.items.where("downloadedAt").above(0).toArray();
+  kept.sort((a, b) => (b.downloadedAt ?? 0) - (a.downloadedAt ?? 0));
+  return kept;
+}
+
+export async function isDownloaded(userId: string, itemId: string): Promise<boolean> {
+  const db = openLocalDb(userId);
+  const item = await db.items.get(itemId);
+  return Boolean(item?.downloadedAt);
 }
