@@ -92,12 +92,16 @@ never split across the boundary.
 service worker, so it can be installed to a phone's home screen or a desktop
 dock and launched in its own window.
 
-Any article can be kept on the device from its menu in the library —
-**Download for offline** — and read afterwards with no connection at all.
-Downloads are listed on the account page, with what they are using and
-whether the browser has agreed to keep them, and can be removed from either
-place. Anything not downloaded, and any page other than a reader, gets a page
-saying you are offline rather than the browser's error page.
+Any article can be kept from its menu in the library — **Download to this
+device** — and read afterwards with no connection at all. A kept article
+carries an **Offline** badge in the library, so what is already on the device
+can be seen at a glance rather than by opening each menu in turn.
+
+With no connection, every page that needs one shows the offline page, and
+that page lists what is downloaded — which is how a download is reached when
+the library itself cannot load. Downloads are also listed on the account
+page, with what they are using and whether the browser has agreed to keep
+them, and can be removed from either place.
 
 PDFs are deliberately not downloadable; see the limitations below.
 
@@ -309,9 +313,14 @@ differs.
   progress and the reader's own name all arrive afterwards from a store
   belonging to a single account. The library and highlights lists render
   their titles on the server, which is exactly why they are not cached.
-- **The library itself needs a connection.** Downloads are opened from a
-  link, from the account page's list of them, or from a URL — the library
-  page will not list them with the network off.
+- **The library itself needs a connection.** With the network off it shows
+  the offline page — which lists what is downloaded, so downloads stay
+  reachable, but the full library is not browsable until there is a
+  connection.
+- **Downloads belong to the device they were made on.** Keeping an article on
+  a laptop does not keep it on a phone; each device downloads for itself.
+  This is what the storage actually is — a browser's own store, on one
+  machine — and the wording in the app says so.
 - **PDFs will not be downloadable for offline reading.** Deliberate, to keep
   the first version of offline support to a size worth shipping. pdf.js's
   runtime assets are excluded from the worker's precache for the same reason —

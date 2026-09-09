@@ -1,5 +1,6 @@
 import { PageHeading } from "@/app/components/ui";
 import { RetryButton } from "./retry-button";
+import { AvailableOffline } from "./available-offline";
 
 // The service worker's fallback for a document request it could not fetch.
 //
@@ -16,10 +17,11 @@ export default function OfflinePage() {
         This page needs a connection, and there isn&rsquo;t one right now.
       </PageHeading>
 
-      {/* Deliberately promises nothing about downloaded reads: none exist
-          yet. This paragraph is where that sentence goes once they do — until
-          then, saying it would be a lie told at the exact moment the reader
-          is least able to check it. */}
+      {/* Above the reassurance on purpose. This is where every offline tap
+          lands, so for a reader who kept something it is not an error page —
+          it is the only door to what they kept, and the door goes first. */}
+      <AvailableOffline />
+
       <p className="text-sm text-muted">
         Your library and your highlights are safe. They&rsquo;ll be here when
         you have a connection again.

@@ -5,6 +5,7 @@ import { getReaderPayload } from "@/app/items/[id]/reader-payload";
 import { currentAccountId } from "@/lib/supabase/client";
 import { requestPersistentStorage } from "@/lib/local/device";
 import { cacheReaderShell, evictReaderShell } from "@/lib/offline-cache";
+import { announceDownloadsChanged } from "./downloaded-badge";
 import {
   isDownloaded,
   markDownloaded,
@@ -84,6 +85,7 @@ export function DownloadControl({
       // something to whoever is being asked.
       await requestPersistentStorage();
       setState({ status: "on" });
+      announceDownloadsChanged();
       onDone?.();
     } catch (error) {
       setState({
@@ -102,6 +104,7 @@ export function DownloadControl({
       await removeDownload(userId, itemId);
       await evictReaderShell(itemId);
       setState({ status: "off" });
+      announceDownloadsChanged();
       onDone?.();
     } catch {
       setState({ status: "failed", reason: "Couldn't remove it. Try again." });
@@ -141,7 +144,11 @@ export function DownloadControl({
       disabled={working}
       className={ITEM}
     >
-      {working ? "Working…" : on ? "Remove download" : "Download for offline"}
+      {working
+        ? "Working…"
+        : on
+          ? "Remove from this device"
+          : "Download to this device"}
     </button>
   );
 }

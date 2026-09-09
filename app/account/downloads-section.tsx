@@ -6,6 +6,7 @@ import { currentAccountId } from "@/lib/supabase/client";
 import { formatBytes, storageReport, type StorageReport } from "@/lib/local/device";
 import { listDownloads, removeDownload } from "@/lib/local/store";
 import { evictReaderShell } from "@/lib/offline-cache";
+import { announceDownloadsChanged } from "@/app/components/downloaded-badge";
 import type { LocalItem } from "@/lib/local/db";
 import { BUTTON_SECONDARY } from "@/app/components/ui";
 import { SkeletonBlock } from "@/app/components/skeleton";
@@ -45,19 +46,22 @@ export function DownloadsSection() {
     if (!userId) return;
     await removeDownload(userId, itemId);
     await evictReaderShell(itemId);
+    announceDownloadsChanged();
     await refresh(userId);
   }
 
   return (
     <section className="space-y-3 border-t border-border pt-6">
-      <h2 className="text-sm font-medium">Downloads</h2>
+      <h2 className="text-sm font-medium">Downloads on this device</h2>
 
       {items === null ? (
         <SkeletonBlock className="h-16 w-full" />
       ) : items.length === 0 ? (
         <p className="text-sm text-muted">
-          Nothing kept on this device yet. Download an article from its menu in
-          the library and it will be readable with no connection.
+          Nothing kept on this device yet. Download an article from its menu
+          in the library and it will be readable here with no connection.
+          Downloads belong to the device you make them on — an article kept on
+          a laptop is not kept on a phone.
         </p>
       ) : (
         <ul className="space-y-2">
