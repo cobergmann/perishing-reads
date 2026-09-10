@@ -19,6 +19,7 @@ import { PdfReader } from "./pdf-reader";
 
 type PdfLoaderProps = {
   itemId: string;
+  userId: string;
   contentLength: number;
   highlightsById: Record<string, HighlightInfo>;
   highlights: { id: string; startOffset: number; endOffset: number }[];

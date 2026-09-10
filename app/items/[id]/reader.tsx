@@ -109,11 +109,13 @@ function captureSavingRects(container: HTMLElement, range: Range): SavingRect[] 
 
 export function Reader({
   itemId,
+  userId,
   highlightsById,
   onChanged,
   children,
 }: {
   itemId: string;
+  userId: string;
   highlightsById: Record<string, HighlightInfo>;
   onChanged: () => void;
   children: ReactNode;
@@ -124,6 +126,7 @@ export function Reader({
 
   const { pending, createAndShow, showExisting, overlay } = useHighlightPopover({
     itemId,
+    userId,
     highlightsById,
     onChanged,
     onUndo: () => {

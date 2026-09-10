@@ -13,7 +13,9 @@ import {
   TICK_MS,
 } from "@/lib/reading-sampler";
 import { scrollRoot } from "@/lib/scroll-root";
-import { recordReadingSession, resetProgress, updateProgress } from "./actions";
+import { resetProgress } from "./actions";
+import { recordSessionLocally, updateProgressLocally } from "@/lib/local/mutations";
+import { currentAccountId } from "@/lib/supabase/client";
 
 const HIDDEN_KEY = "reading-progress-hidden";
 const SAVE_DEBOUNCE_MS = 700;
@@ -124,7 +126,9 @@ export function ProgressTracker({
       if (!taken) return;
       startTransition(async () => {
         try {
-          await recordReadingSession({ id: taken.id, itemId, ...taken.sample });
+          const userId = await currentAccountId();
+          if (!userId) throw new Error("No account on this device.");
+          await recordSessionLocally(userId, { id: taken.id, itemId, ...taken.sample });
         } catch {
           // The send did not land — a tab closing mid-flight is the ordinary
           // way this happens, since the flush on the way out is the one most
@@ -143,8 +147,13 @@ export function ProgressTracker({
       const rounded = Math.round(maxPercentRef.current);
       if (rounded === savedRef.current) return;
       savedRef.current = rounded;
-      startTransition(() => {
-        updateProgress({ itemId, progress: rounded });
+      startTransition(async () => {
+        const userId = await currentAccountId();
+        if (!userId) return;
+        // Queued rather than sent. A reader scrolling for twenty minutes with
+        // no connection makes hundreds of these, and only the last one says
+        // anything the one before it did not — the queue collapses them.
+        await updateProgressLocally(userId, itemId, rounded);
       });
     }
 

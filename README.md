@@ -103,6 +103,11 @@ the library itself cannot load. Downloads are also listed on the account
 page, with what they are using and whether the browser has agreed to keep
 them, and can be removed from either place.
 
+Highlighting works there too. A highlight, a note or a change of progress
+made without a network is saved on the device and queued, appears
+immediately, and goes to the server when there is a connection again — the
+header says how many are waiting, and says nothing when none are.
+
 PDFs are deliberately not downloadable; see the limitations below.
 
 ### PDFs
@@ -333,9 +338,16 @@ differs.
 
 ## Known limitations
 
-- **Highlighting still needs a connection.** Downloaded articles read with
-  the network off, but a highlight, a note or a change of progress made while
-  offline is not queued — it fails. Writing offline is the next piece of work.
+- **A write made offline reaches the server on this device's next
+  connection, not immediately.** Highlights, notes and progress made without
+  a network are saved here and queued; they appear straight away and sync
+  when there is a connection, so a second device does not see them until
+  then. The header says how many are waiting.
+- **A queued write is given up on after five refusals.** A write the server
+  keeps rejecting — for an article deleted from another device, say — is
+  eventually dropped rather than retried forever, and nothing tells the
+  reader it was. Rare enough to be worth the simplicity today; the first
+  thing to revisit if it ever happens to anyone.
 - **Only the reader page is ever cached, and only as an empty shell.** A
   Cache Storage entry is keyed by URL and nothing else, so a cached page is
   shown to whoever opens the browser next. What is stored for `/items/<id>`

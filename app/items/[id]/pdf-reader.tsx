@@ -114,6 +114,7 @@ function marksIn(
 
 export function PdfReader({
   itemId,
+  userId,
   fileUrl,
   contentLength,
   highlights,
@@ -121,6 +122,7 @@ export function PdfReader({
   onChanged,
 }: {
   itemId: string;
+  userId: string;
   fileUrl: string;
   contentLength: number;
   highlights: PdfHighlight[];
@@ -170,6 +172,7 @@ export function PdfReader({
 
   const { createAndShow, showExisting, overlay } = useHighlightPopover({
     itemId,
+    userId,
     highlightsById,
     onChanged,
     onUndo: () => {

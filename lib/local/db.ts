@@ -80,10 +80,55 @@ export type LocalMeta = {
   value: unknown;
 };
 
+/**
+ * One write the reader made that the server has not accepted yet.
+ *
+ * Queued whether or not there is a connection. A single path is easier to be
+ * right about than two, and replaying a write that already landed is safe —
+ * every one of them carries a client-minted id, which is what the upserts
+ * behind them were built for.
+ */
+export type OutboxEntry = {
+  id: string;
+  /**
+   * Position in the queue, and the order it drains in.
+   *
+   * Not a timestamp. Two writes made in the same millisecond — a highlight
+   * and the undo that removes it — compare equal on a clock, and a tiebreak
+   * on a random id then decides their order at random. Getting that pair
+   * backwards sends the delete before the create, and the highlight the
+   * reader removed is the one left behind on the server.
+   */
+  seq: number;
+  /** What to do, and to what. See lib/local/outbox.ts. */
+  kind: OutboxKind;
+  payload: unknown;
+  createdAt: number;
+  attempts: number;
+  /**
+   * Set on writes where only the newest matters — a progress percentage, a
+   * note's text. A new entry with the same key replaces the one waiting
+   * rather than queueing behind it, so a reader who scrolls an article for
+   * twenty minutes offline arrives with one progress write, not four hundred.
+   *
+   * Absent on writes that accumulate: a highlight made is not a correction to
+   * the highlight before it.
+   */
+  dedupeKey?: string;
+};
+
+export type OutboxKind =
+  | "highlight.create"
+  | "highlight.note"
+  | "highlight.delete"
+  | "item.progress"
+  | "reading.session";
+
 export type LocalDb = Dexie & {
   items: EntityTable<LocalItem, "id">;
   highlights: EntityTable<LocalHighlight, "id">;
   meta: EntityTable<LocalMeta, "key">;
+  outbox: EntityTable<OutboxEntry, "id">;
 };
 
 const NAME_PREFIX = "perishing-reads";
@@ -111,7 +156,14 @@ const open = new Map<string, LocalDb>();
 export function openLocalDb(userId: string): LocalDb {
   const name = localDbName(userId);
   const existing = open.get(name);
-  if (existing) return existing;
+  // A handle can be closed without this map being told: deleting a database
+  // closes every connection to it, and the sweep on load deletes the
+  // databases of accounts that are not signed in — which, in a second tab
+  // signed in as one of them, is this handle. Holding on to a closed one
+  // leaves that tab quietly unable to read its own store until it is
+  // reloaded, so a closed handle is dropped and reopened instead.
+  if (existing?.isOpen()) return existing;
+  if (existing) open.delete(name);
 
   const db = new Dexie(name) as LocalDb;
   // Only the fields queried by something need to be indexed. `itemId` is how
@@ -146,6 +198,31 @@ export function openLocalDb(userId: string): LocalDb {
           item.downloadedAt ??= null;
         }),
     );
+  db.version(4).stores({
+    items: "id, downloadedAt",
+    highlights: "id, itemId",
+    meta: "key",
+    outbox: "id, createdAt, dedupeKey",
+  });
+  // seq replaces createdAt as the drain order — see OutboxEntry.seq for why a
+  // clock was not good enough. Entries queued under v4 are given a seq from
+  // their timestamps, which is the best order available for them and no worse
+  // than the one they already had.
+  db.version(5)
+    .stores({
+      items: "id, downloadedAt",
+      highlights: "id, itemId",
+      meta: "key",
+      outbox: "id, seq, dedupeKey",
+    })
+    .upgrade(async (tx) => {
+      const table = tx.table<OutboxEntry>("outbox");
+      const entries = await table.toArray();
+      entries.sort((a, b) => a.createdAt - b.createdAt);
+      await Promise.all(
+        entries.map((entry, index) => table.update(entry.id, { seq: index + 1 })),
+      );
+    });
 
   open.set(name, db);
   return db;
