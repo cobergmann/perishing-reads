@@ -13,6 +13,7 @@ import { readItem, readReadingSpeed, saveItem, saveReadingSpeed } from "@/lib/lo
 import type { LocalHighlight, LocalItem } from "@/lib/local/db";
 import { getReaderPayload } from "./reader-payload";
 import { flushOutbox } from "@/lib/sync/flush";
+import { pendingCount } from "@/lib/local/outbox";
 import { Reader } from "./reader";
 import { PdfLoader } from "./pdf-loader";
 import { ProgressTracker } from "./progress-tracker";
@@ -84,6 +85,23 @@ export function ReaderScreen({ itemId }: { itemId: string }) {
         setGone(true);
         return;
       }
+
+      // The server's copy replaces this device's, highlights and all — which
+      // is only safe once the server has been told everything this device
+      // knows. Anything still queued has not been told, so its highlight is
+      // absent from what just arrived, and saving it would delete work the
+      // reader can see on screen.
+      //
+      // This is the reconnect case: the fetch above is issued while offline
+      // and held by the framework until the connection returns, by which time
+      // the reader may have highlighted half the article. The flush before it
+      // could not have sent those — it ran before they were made.
+      if ((await pendingCount(userId)) > 0) {
+        await showLocal();
+        setUnreachable(false);
+        return;
+      }
+
       await saveItem(userId, payload.item, payload.highlights);
       await saveReadingSpeed(userId, payload.speed);
       setLoaded({
@@ -97,7 +115,7 @@ export function ReaderScreen({ itemId }: { itemId: string }) {
       // which is the whole point of having one.
       setUnreachable(true);
     }
-  }, [itemId]);
+  }, [itemId, showLocal]);
 
   useEffect(() => {
     let cancelled = false;

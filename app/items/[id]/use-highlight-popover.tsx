@@ -35,7 +35,12 @@ export type HighlightInfo = { text: string; note: string | null };
 // Note both need it).
 type PopoverState =
   | { kind: "new"; highlightId: string | null; text: string; anchor: DOMRect }
-  | { kind: "existing"; highlightId: string; text: string; anchor: DOMRect };
+  | { kind: "existing"; highlightId: string; text: string; anchor: DOMRect }
+  // A write that did not go through. It has to be on screen: the highlight
+  // was painted the moment the selection was released, so a silent failure
+  // leaves the reader looking at a highlight that is not saved anywhere and
+  // no reason to doubt it.
+  | { kind: "failed"; message: string; anchor: DOMRect };
 
 type NoteTarget = { highlightId: string; text: string };
 
@@ -57,6 +62,23 @@ type PopoverAction = {
 type CopyResult = { text: string; ok: boolean };
 
 const POPOVER_GAP = 8;
+
+/**
+ * The failure, in as much detail as there is.
+ *
+ * Deliberately not softened into "something went wrong". These writes happen
+ * against a browser database that can refuse for reasons a reader can act on
+ * — no room left, storage switched off, a private window that never had any —
+ * and the name of the error is the only thing that distinguishes them.
+ */
+function describe(error: unknown): string {
+  if (error instanceof DOMException) {
+    if (error.name === "QuotaExceededError") return "No room left on this device.";
+    return `Couldn't save on this device (${error.name}).`;
+  }
+  if (error instanceof Error && error.message) return error.message;
+  return "Couldn't save on this device.";
+}
 
 // min-h-11 is the 44px touch target the rest of the app settled on; the
 // popover now holds three buttons, so an undersized one is a mistap away
@@ -135,6 +157,7 @@ export function useHighlightPopover({
   const [popover, setPopover] = useState<PopoverState | null>(null);
   const [noteTarget, setNoteTarget] = useState<NoteTarget | null>(null);
   const [noteDraft, setNoteDraft] = useState("");
+  const [noteError, setNoteError] = useState<string | null>(null);
   const [copyResult, setCopyResult] = useState<CopyResult | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -220,7 +243,9 @@ export function useHighlightPopover({
   // is a highlight for c/n/d/Esc to act on, and bare letter keys have no
   // business firing while someone is only reading.
   useEffect(() => {
-    if (!popover) return;
+    // A failed write's toolbar carries one button and no shortcuts — there is
+    // no highlight behind it to copy, note or undo.
+    if (!popover || popover.kind === "failed") return;
     const { kind, text } = popover;
     const hasId = popover.highlightId !== null;
 
@@ -324,6 +349,8 @@ export function useHighlightPopover({
           if (result.outcome === "id-conflict") return null;
           return { kind: "existing", highlightId: result.id, text, anchor };
         });
+      } catch (error) {
+        setPopover({ kind: "failed", message: describe(error), anchor });
       } finally {
         onChanged();
       }
@@ -341,11 +368,14 @@ export function useHighlightPopover({
   // before the round trip — an article restyles a <mark>, a PDF drops the
   // boxes it drew.
   function removeHighlight(highlightId: string, takeOffScreen: () => void) {
+    const anchor = popover?.anchor;
     takeOffScreen();
     setPopover(null);
     startTransition(async () => {
       try {
         await deleteHighlightLocally(userId, itemId, highlightId);
+      } catch (error) {
+        if (anchor) setPopover({ kind: "failed", message: describe(error), anchor });
       } finally {
         onChanged();
       }
@@ -364,13 +394,15 @@ export function useHighlightPopover({
   }
 
   function openNoteDialog() {
-    if (!popover || (popover.kind === "new" && !popover.highlightId)) return;
+    if (!popover || popover.kind === "failed") return;
+    if (popover.kind === "new" && !popover.highlightId) return;
     const highlightId = popover.highlightId!;
     const currentNote =
       popover.kind === "existing"
         ? (highlightsById[popover.highlightId]?.note ?? "")
         : "";
     setNoteDraft(currentNote);
+    setNoteError(null);
     setNoteTarget({ highlightId, text: popover.text });
     setPopover(null);
   }
@@ -379,7 +411,12 @@ export function useHighlightPopover({
     if (!noteTarget) return;
     const highlightId = noteTarget.highlightId;
     startTransition(async () => {
-      await updateNoteLocally(userId, itemId, highlightId, noteDraft.trim() || null);
+      try {
+        await updateNoteLocally(userId, itemId, highlightId, noteDraft.trim() || null);
+      } catch (error) {
+        setNoteError(describe(error));
+        return;
+      }
       setNoteTarget(null);
       onChanged();
     });
@@ -389,7 +426,8 @@ export function useHighlightPopover({
   // changes: the popover object is replaced once more when the created
   // highlight's id arrives, which would otherwise wipe the confirmation
   // mid-round-trip.
-  const copied = copyResult && copyResult.text === popover?.text;
+  const shownText = popover && popover.kind !== "failed" ? popover.text : null;
+  const copied = copyResult && copyResult.text === shownText;
   const copyLabel = copied ? (
     copyResult.ok ? (
       "Copied"
@@ -408,7 +446,16 @@ export function useHighlightPopover({
   // rule sits beside the shortcut carrying the same rule.
   const actions: PopoverAction[] = !popover
     ? []
-    : popover.kind === "new"
+    : popover.kind === "failed"
+      ? [
+          {
+            key: "dismiss",
+            label: <>Dismiss</>,
+            onClick: () => setPopover(null),
+            wide: true,
+          },
+        ]
+      : popover.kind === "new"
       ? [
           {
             key: "undo",
@@ -441,8 +488,15 @@ export function useHighlightPopover({
       {popover && (
         <div
           ref={popoverRef}
-          className="fixed z-50 flex overflow-hidden rounded-md border border-border-strong bg-background shadow-lg"
+          className={`fixed z-50 overflow-hidden rounded-md border bg-background shadow-lg ${
+            popover.kind === "failed"
+              ? "flex max-w-[min(20rem,90vw)] flex-col border-danger"
+              : "flex border-border-strong"
+          }`}
         >
+          {popover.kind === "failed" && (
+            <p className="px-4 pt-3 text-sm text-danger">{popover.message}</p>
+          )}
           {actions.map((action, i) => (
             <Fragment key={action.key}>
               {i > 0 && <div className="w-px bg-border-strong" />}
@@ -501,6 +555,11 @@ export function useHighlightPopover({
               // back out on its own (confirmed on-device).
               className={`${FIELD} text-base`}
             />
+            {noteError && (
+              <p className="text-sm text-danger" role="alert">
+                {noteError}
+              </p>
+            )}
             <div className="flex gap-3">
               <button
                 onClick={handleSaveNoteDialog}
