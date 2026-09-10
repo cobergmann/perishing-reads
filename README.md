@@ -199,6 +199,36 @@ those two type libraries contradict each other on shared globals. It is
 excluded from the main `tsconfig.json` and covered by `tsconfig.sw.json`
 instead, so both have to be run to type-check the whole repo.
 
+### Signing in without the sign-in form
+
+Most of what is worth checking in this app sits behind a session — the
+reader, downloads, everything offline — and a session that expires ends a
+testing run. `npm run dev:session` signs the development account in and
+prints the cookies that would have been set, so a browser can be handed a
+working session directly:
+
+```bash
+npm run dev:session
+```
+
+It needs an account to sign in as. Put one in `.env.local`, which is
+gitignored:
+
+```
+E2E_EMAIL="test@mail.com"
+E2E_PASSWORD="…"
+```
+
+Pass a path to write the cookies to a file instead of printing them:
+`node scripts/dev-session.mjs /tmp/session.json`. Setting them on the browser
+is then one `document.cookie` per entry.
+
+Use a development account. The script signs in as whoever it is given and
+hands the session to whatever asked for it, and it refuses to run with
+`NODE_ENV=production` or on Vercel for that reason. The cookies are produced
+by `@supabase/ssr` rather than assembled by hand, so its own serialisation —
+a prefix, base64, and chunking once the session grows — stays its business.
+
 ### Exercising the offline behaviour
 
 The service worker is not registered by `npm run dev`, so offline support is
