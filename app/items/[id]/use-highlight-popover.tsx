@@ -14,7 +14,11 @@ import { copyText } from "@/lib/clipboard";
 import { newId } from "@/lib/id";
 import { scrollRoot } from "@/lib/scroll-root";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, FIELD } from "@/app/components/ui";
-import { createHighlight, deleteHighlight, updateHighlightNote } from "./actions";
+import {
+  createHighlightLocally,
+  deleteHighlightLocally,
+  updateNoteLocally,
+} from "@/lib/local/mutations";
 
 // The highlight interaction, shared by both readers.
 //
@@ -106,19 +110,20 @@ function positionPopover(el: HTMLElement, anchor: DOMRect) {
 
 export function useHighlightPopover({
   itemId,
+  userId,
   highlightsById,
   onChanged,
   onUndo,
   onDeleteExisting,
 }: {
   itemId: string;
+  /** Whose local store the highlight belongs in. */
+  userId: string;
   highlightsById: Record<string, HighlightInfo>;
-  // Called after every write lands. This replaced router.refresh(): the page
-  // around the reader no longer holds the article, so re-rendering it from
-  // the server would bring back nothing. What has to happen instead is that
-  // the screen refetches its payload and rewrites the local copy — which is
-  // also what keeps this device's stored copy in step with a highlight made
-  // on it.
+  // Called after every write. The write has already been applied to this
+  // device's copy by the time it runs, so what this does is re-read that
+  // copy — not refetch from the server, which is exactly what a reader with
+  // no connection cannot do. Sending it on is the queue's business.
   onChanged: () => void;
   // Called before the server round trip so each reader can take its own
   // highlight off the screen immediately rather than waiting for a refresh.
@@ -297,13 +302,14 @@ export function useHighlightPopover({
     setPopover({ kind: "new", highlightId: null, text, anchor });
     startTransition(async () => {
       try {
-        const result = await createHighlight({
+        const result = await createHighlightLocally(userId, itemId, {
           id,
           itemId,
           text,
           startOffset,
           endOffset,
           note: null,
+          createdAt: Date.now(),
         });
         setPopover((p) => {
           if (!p || p.kind !== "new" || p.text !== text) return p;
@@ -339,7 +345,7 @@ export function useHighlightPopover({
     setPopover(null);
     startTransition(async () => {
       try {
-        await deleteHighlight({ highlightId });
+        await deleteHighlightLocally(userId, itemId, highlightId);
       } finally {
         onChanged();
       }
@@ -373,7 +379,7 @@ export function useHighlightPopover({
     if (!noteTarget) return;
     const highlightId = noteTarget.highlightId;
     startTransition(async () => {
-      await updateHighlightNote({ highlightId, note: noteDraft.trim() || null });
+      await updateNoteLocally(userId, itemId, highlightId, noteDraft.trim() || null);
       setNoteTarget(null);
       onChanged();
     });
