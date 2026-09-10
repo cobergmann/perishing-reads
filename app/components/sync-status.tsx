@@ -19,9 +19,21 @@ import { flushOutbox } from "@/lib/sync/flush";
 const IDLE_RECHECK_MS = 30_000;
 
 export function SyncStatus() {
-  const isOffline = useOffline();
+  const frameworkSaysOffline = useOffline();
+  const [browserSaysOffline, setBrowserSaysOffline] = useState(false);
   const [owed, setOwed] = useState(0);
   const [sending, setSending] = useState(false);
+
+  // Both, because neither answers on its own.
+  //
+  // useOffline starts false and only turns true once the browser fires an
+  // offline event or a framework fetch fails — so an installed app launched
+  // when the connection is *already* gone is told nothing: the event fired
+  // before the page existed, and nothing has tried to fetch yet. navigator
+  // .onLine has the opposite fault, reporting online for a device on wifi
+  // with no route out, but it is right about the radio being off, which is
+  // the case this banner exists for.
+  const isOffline = frameworkSaysOffline || browserSaysOffline;
 
   const drain = useCallback(async () => {
     const userId = await currentAccountId();
@@ -37,6 +49,17 @@ export function SyncStatus() {
     } finally {
       setSending(false);
     }
+  }, []);
+
+  useEffect(() => {
+    const readBrowser = () => setBrowserSaysOffline(!navigator.onLine);
+    readBrowser();
+    window.addEventListener("online", readBrowser);
+    window.addEventListener("offline", readBrowser);
+    return () => {
+      window.removeEventListener("online", readBrowser);
+      window.removeEventListener("offline", readBrowser);
+    };
   }, []);
 
   useEffect(() => {
