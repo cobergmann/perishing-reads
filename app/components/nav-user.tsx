@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { OfflineLink } from "./offline-link";
 import { useCallback, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { SignOutForm } from "./sign-out-form";
@@ -75,7 +75,7 @@ export function NavLinks() {
             ? pathname === "/"
             : pathname.startsWith(link.href);
         return (
-          <Link
+          <OfflineLink
             key={link.href}
             href={link.href}
             className={
@@ -85,7 +85,7 @@ export function NavLinks() {
             }
           >
             {link.label}
-          </Link>
+          </OfflineLink>
         );
       })}
     </div>
@@ -135,14 +135,14 @@ export function ProfileMenu({
             <p className="mt-0.5 text-xs text-muted">{email}</p>
           </div>
           <div className="border-t border-border" />
-          <Link
+          <OfflineLink
             href="/account"
             role="menuitem"
             onClick={() => setOpen(false)}
             className="block px-3 py-2 text-sm text-foreground hover:bg-border/40"
           >
             Account
-          </Link>
+          </OfflineLink>
           <div className="border-t border-border" />
           <SignOutForm userId={userId} />
         </div>

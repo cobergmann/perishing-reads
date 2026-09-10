@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { OfflineLink } from "./offline-link";
 import { usePathname } from "next/navigation";
 
 const SIDE_TABS = [
@@ -29,7 +29,7 @@ export function MobileNav() {
       {/* Raised and filled, like a camera-app or Instagram post button —
           creating something new is the one action worth visually
           outranking plain navigation. */}
-      <Link
+      <OfflineLink
         href="/add"
         aria-label="Add something to read"
         className="flex flex-1 items-center justify-center"
@@ -37,7 +37,7 @@ export function MobileNav() {
         <span className="-mt-5 flex h-14 w-14 items-center justify-center rounded-full border border-border-strong bg-foreground text-2xl leading-none text-background shadow-[0_2px_8px_rgba(0,0,0,0.25)]">
           +
         </span>
-      </Link>
+      </OfflineLink>
 
       <SideTab
         {...SIDE_TABS[1]}
@@ -57,7 +57,7 @@ function SideTab({
   active: boolean;
 }) {
   return (
-    <Link
+    <OfflineLink
       href={href}
       aria-current={active ? "page" : undefined}
       className={`flex h-14 flex-1 items-center justify-center text-xs ${
@@ -65,7 +65,7 @@ function SideTab({
       }`}
     >
       {label}
-    </Link>
+    </OfflineLink>
   );
 }
 

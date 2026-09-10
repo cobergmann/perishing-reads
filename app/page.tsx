@@ -3,6 +3,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import type { SourceType } from "@prisma/client";
 import { ItemActionsMenu } from "@/app/components/item-actions-menu";
+import { DownloadedBadge } from "@/app/components/downloaded-badge";
 import { SkeletonBlock, SkeletonRows } from "@/app/components/skeleton";
 import { requireUserId } from "@/lib/supabase/dal";
 import { SOURCE_LABELS, SOURCE_VALUES } from "@/lib/sources";
@@ -180,6 +181,7 @@ async function LibraryContent({
                     </p>
                   </Link>
                   <div className="flex shrink-0 items-center gap-2">
+                    <DownloadedBadge itemId={item.id} />
                     {item.progress >= 100 ? (
                       <span className="border border-success bg-success-bg px-2 py-0.5 text-xs font-medium whitespace-nowrap text-success">
                         ✓ Completed
