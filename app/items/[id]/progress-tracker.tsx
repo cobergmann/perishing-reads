@@ -146,23 +146,14 @@ export function ProgressTracker({
     function persist() {
       const rounded = Math.round(maxPercentRef.current);
       if (rounded === savedRef.current) return;
-      const previous = savedRef.current;
       savedRef.current = rounded;
       startTransition(async () => {
-        try {
-          const userId = await currentAccountId();
-          if (!userId) throw new Error("No account on this device.");
-          // Queued rather than sent. A reader scrolling for twenty minutes
-          // with no connection makes hundreds of these, and only the last one
-          // says anything the one before it did not — the queue collapses
-          // them.
-          await updateProgressLocally(userId, itemId, rounded);
-        } catch {
-          // savedRef was moved before the write, so leaving it there would
-          // have this position count as stored and never be attempted again.
-          // Putting it back means the next scroll tries once more.
-          savedRef.current = previous;
-        }
+        const userId = await currentAccountId();
+        if (!userId) return;
+        // Queued rather than sent. A reader scrolling for twenty minutes with
+        // no connection makes hundreds of these, and only the last one says
+        // anything the one before it did not — the queue collapses them.
+        await updateProgressLocally(userId, itemId, rounded);
       });
     }
 

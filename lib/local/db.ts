@@ -156,14 +156,7 @@ const open = new Map<string, LocalDb>();
 export function openLocalDb(userId: string): LocalDb {
   const name = localDbName(userId);
   const existing = open.get(name);
-  // A handle can be closed without this map being told: deleting a database
-  // closes every connection to it, and the sweep on load deletes the
-  // databases of accounts that are not signed in — which, in a second tab
-  // signed in as one of them, is this handle. Holding on to a closed one
-  // leaves that tab quietly unable to read its own store until it is
-  // reloaded, so a closed handle is dropped and reopened instead.
-  if (existing?.isOpen()) return existing;
-  if (existing) open.delete(name);
+  if (existing) return existing;
 
   const db = new Dexie(name) as LocalDb;
   // Only the fields queried by something need to be indexed. `itemId` is how
