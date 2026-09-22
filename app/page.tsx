@@ -8,7 +8,7 @@ import { PageHeading } from "@/app/components/ui";
 import { liveTagsForUser, tagFilterOptions } from "@/lib/tag-queries";
 import { TAG_PARAM } from "@/lib/tag-filter";
 import { TagFilterRow } from "@/app/components/tag-filter-row";
-import { LibraryControls } from "@/app/components/library-controls";
+import { AuthorFilter, SortControl } from "@/app/components/library-controls";
 import { LibraryRow, type LibraryItem } from "@/app/components/library-row";
 import {
   FINISHED_PARAM,
@@ -98,33 +98,34 @@ async function LibraryContent({
 
   return (
     <div className="space-y-8">
+      {/* Everything that narrows the library, under one label and nothing
+          else: the author dropdown and the tag chips answer the same
+          question, and the sort — which answers a different one — is further
+          down, on the list it orders. */}
       <div className="space-y-3 border-b border-border pb-6 text-sm">
-        <LibraryControls
-          params={sp}
-          sort={sort}
-          author={author}
-          authors={authors}
-          selectedTagIds={tagIds}
-        />
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <span className="text-muted">Filter</span>
 
-        {tagFilter.options.length > 0 && (
-          <TagFilterRow
-            tags={tagFilter.options}
-            selectedIds={tagIds}
-            params={sp}
-          />
-        )}
+          <AuthorFilter params={sp} author={author} authors={authors} />
 
-        {hasFilters && (
-          <p>
+          {tagFilter.options.length > 0 && (
+            <TagFilterRow
+              tags={tagFilter.options}
+              selectedIds={tagIds}
+              params={sp}
+              label={null}
+            />
+          )}
+
+          {hasFilters && (
             <Link
               href={withParams(sp, { author: null, [TAG_PARAM]: null })}
               className="text-muted underline underline-offset-2"
             >
               Clear filters
             </Link>
-          </p>
-        )}
+          )}
+        </div>
 
         {tagFilter.unknown > 0 && (
           <p className="text-muted">
@@ -155,60 +156,78 @@ async function LibraryContent({
           )}
         </p>
       ) : (
-        <div className="space-y-10">
-          {/* Reading now comes first and is never collapsed: it is the
-              shortest shelf and the only one with a question attached to it.
-              Everything else on the page is something to start; this is the
-              thing already started. */}
-          <Shelf
-            title="Reading now"
-            hint="Pick up where you left off."
-            items={shelves.reading}
-            tags={tags}
-          />
+        <div className="space-y-6">
+          {/* What the filter did, and how the library is ordered — one line,
+              sitting on the list rather than among the controls that narrow
+              it. The count is of everything that matches, which is not
+              always what is on screen, so it says how many of them are put
+              away behind the finished shelf. */}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+            <span className="text-muted">
+              {items.length === 1 ? "1 article" : `${items.length} articles`}
+              {!finishedOpen &&
+                shelves.finished.length > 0 &&
+                ` · ${shelves.finished.length} finished`}
+            </span>
 
-          {/* Below what is being read, not above it: these are the things
-              ready to be picked up, and reading them as "next" only works if
-              "now" is on screen first. */}
-          <Shelf title="Ready to read" items={shelves.ready} tags={tags} />
+            <SortControl params={sp} sort={sort} />
+          </div>
 
-          {/* Finished is behind a click rather than simply last. A library
-              that is mostly read is mostly scrolling past what is read, and
-              the shelf is still one link away when what's wanted is the thing
-              from last month rather than the thing for tonight. */}
-          {shelves.finished.length > 0 && (
-            <div className="space-y-4">
-              <p className="text-sm">
-                <Link
-                  href={withParams(sp, {
-                    [FINISHED_PARAM]: finishedOpen ? null : "1",
-                  })}
-                  // The shelf is an expander, not a destination: everything
-                  // above this link is unchanged by opening it, so the reader
-                  // should be looking at the same thing afterwards. Left to
-                  // itself Next scrolls to the top of the page whenever the
-                  // page element is out of view — which, by the time this
-                  // link has been scrolled down to, it always is.
-                  scroll={false}
-                  className="text-muted underline underline-offset-2"
-                >
-                  {finishedOpen
-                    ? "Hide finished"
-                    : `Show finished (${shelves.finished.length})`}
-                </Link>
+          <div className="space-y-10">
+            {/* Reading now comes first and is never collapsed: it is the
+                shortest shelf and the only one with a question attached to it.
+                Everything else on the page is something to start; this is the
+                thing already started. */}
+            <Shelf
+              title="Reading now"
+              hint="Pick up where you left off."
+              items={shelves.reading}
+              tags={tags}
+            />
+
+            {/* Below what is being read, not above it: these are the things
+                ready to be picked up, and reading them as "next" only works if
+                "now" is on screen first. */}
+            <Shelf title="Ready to read" items={shelves.ready} tags={tags} />
+
+            {/* Finished is behind a click rather than simply last. A library
+                that is mostly read is mostly scrolling past what is read, and
+                the shelf is still one link away when what's wanted is the thing
+                from last month rather than the thing for tonight. */}
+            {shelves.finished.length > 0 && (
+              <div className="space-y-4">
+                <p className="text-sm">
+                  <Link
+                    href={withParams(sp, {
+                      [FINISHED_PARAM]: finishedOpen ? null : "1",
+                    })}
+                    // The shelf is an expander, not a destination: everything
+                    // above this link is unchanged by opening it, so the reader
+                    // should be looking at the same thing afterwards. Left to
+                    // itself Next scrolls to the top of the page whenever the
+                    // page element is out of view — which, by the time this
+                    // link has been scrolled down to, it always is.
+                    scroll={false}
+                    className="text-muted underline underline-offset-2"
+                  >
+                    {finishedOpen
+                      ? "Hide finished"
+                      : `Show finished (${shelves.finished.length})`}
+                  </Link>
+                </p>
+
+                {finishedOpen && (
+                  <Shelf title="Finished" items={shelves.finished} tags={tags} />
+                )}
+              </div>
+            )}
+
+            {shelves.reading.length === 0 && shelves.ready.length === 0 && (
+              <p className="text-sm text-muted">
+                Nothing waiting — everything here has been read.
               </p>
-
-              {finishedOpen && (
-                <Shelf title="Finished" items={shelves.finished} tags={tags} />
-              )}
-            </div>
-          )}
-
-          {shelves.reading.length === 0 && shelves.ready.length === 0 && (
-            <p className="text-sm text-muted">
-              Nothing waiting — everything here has been read.
-            </p>
-          )}
+            )}
+          </div>
         </div>
       )}
     </div>

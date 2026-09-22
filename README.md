@@ -86,10 +86,19 @@ reading something moves it up, finishing it moves it out of the way, and
 The sort orders every shelf at once and lives in the address as `?sort=…`,
 so a library ordered the way you like it is a link you can keep.
 
-Both the sort and the author dropdown apply the moment you change them.
-There's no **Filter** button to press — the tag chips never had one, and a
-row where half the controls apply themselves and half wait for a button is a
-row where the button gets pressed out of doubt.
+**Where the controls sit.** Sorting and filtering answer different questions
+— *in what order* and *which articles* — so they aren't in the same place.
+The author dropdown and the tag chips sit together under one **Filter**
+label, because they do the same job; the sort sits below them, on the line
+directly above the list it orders, with a count of what matches on the left.
+When finished items are collapsed that count says so — "7 articles · 2
+finished" — since the number would otherwise disagree with the rows on
+screen for no visible reason.
+
+Every one of these applies the moment you change it. There's no **Filter**
+button to press — the tag chips never had one, and a row where half the
+controls apply themselves and half wait for a button is a row where the
+button gets pressed out of doubt.
 
 There's no title search and no source filter. Both were there and both went:
 searching a library you already know the contents of means remembering the

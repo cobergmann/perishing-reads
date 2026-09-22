@@ -1,48 +1,78 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { BUTTON_PRIMARY, FILTER_FIELD } from "./ui";
 import { withParams, type SearchParams } from "@/lib/search-params";
 import { SORT_OPTIONS, SORT_PARAM, type LibrarySort } from "@/lib/library-view";
-import { TagFilterFields } from "./tag-filter-row";
-import { TAG_PARAM } from "@/lib/tag-filter";
 
 /**
- * The library's sort and author controls.
+ * The library's two controls, which are deliberately not in the same place.
  *
- * They navigate the moment they change rather than waiting for a **Filter**
- * press. The tag chips beside them have always worked that way, and a page
- * where half the controls apply themselves and half need a button is a page
- * where the button gets pressed out of doubt — so the button is gone.
+ * Sorting and filtering answer different questions — *in what order* and
+ * *which articles* — and grouping them by the shape of the control rather
+ * than by what they do is what made the old row hard to read: a sort sat
+ * beside an author filter while the tag chips, also a filter, were exiled to
+ * their own line. So the author dropdown joins the chips under one **Filter**
+ * label, and the sort moves down to sit on the list it orders.
  *
- * The form around them is not decoration: with no JavaScript the selects
- * still submit it, which is what the `<noscript>` button is for. The tag
- * selection rides along as hidden fields, since a GET form sends exactly its
- * own fields and would otherwise clear whatever is picked.
- *
- * Each select is keyed by the value in the address so that going back really
- * does put it back: uncontrolled inputs ignore a changed `defaultValue`, and
- * the key remounts them instead — while leaving the reader's own pick
- * standing during the navigation it just started.
+ * Both apply the moment they change rather than waiting for a **Filter**
+ * press. The chips have always worked that way, and a row where half the
+ * controls apply themselves and half wait for a button is a row where the
+ * button gets pressed out of doubt.
  */
-export function LibraryControls({
+export function AuthorFilter({
   params,
-  sort,
   author,
   authors,
-  selectedTagIds,
 }: {
   /** The page's current search params, carried into every navigation. */
   params: SearchParams;
-  sort: LibrarySort;
   author: string;
   authors: { id: string; name: string }[];
-  selectedTagIds: string[];
 }) {
   const router = useRouter();
 
   return (
-    <form method="get" action="/" className="flex flex-wrap items-center gap-3">
+    <ParamForm params={params} own={["author"]}>
+      <select
+        // Keyed by the value in the address so going back really does put it
+        // back: an uncontrolled select ignores a changed `defaultValue`, and
+        // remounting it is what re-reads one — while leaving the reader's own
+        // pick standing during the navigation it just started.
+        key={author}
+        name="author"
+        aria-label="Filter by author"
+        defaultValue={author}
+        onChange={(e) => router.push(withParams(params, { author: e.target.value }))}
+        // Capped, because a select is as wide as its longest option and one
+        // author with two names would otherwise take the whole row and push
+        // the chips beside it onto a line of their own.
+        className={`min-w-[8rem] max-w-[12rem] ${FILTER_FIELD}`}
+      >
+        <option value="">All authors</option>
+        {authors.map((a) => (
+          <option key={a.id} value={a.name}>
+            {a.name}
+          </option>
+        ))}
+      </select>
+    </ParamForm>
+  );
+}
+
+/** The order the shelves come in — parked above the list, not among the filters. */
+export function SortControl({
+  params,
+  sort,
+}: {
+  params: SearchParams;
+  sort: LibrarySort;
+}) {
+  const router = useRouter();
+
+  return (
+    <ParamForm params={params} own={[SORT_PARAM]} className="ml-auto">
       <label htmlFor={SORT_PARAM} className="text-muted">
         Sort
       </label>
@@ -54,7 +84,7 @@ export function LibraryControls({
         onChange={(e) =>
           router.push(withParams(params, { [SORT_PARAM]: e.target.value }))
         }
-        className={`min-w-[10rem] ${FILTER_FIELD}`}
+        className={`min-w-[10rem] max-w-[12rem] ${FILTER_FIELD}`}
       >
         {SORT_OPTIONS.map((option) => (
           <option key={option.value} value={option.value}>
@@ -62,51 +92,44 @@ export function LibraryControls({
           </option>
         ))}
       </select>
-
-      <select
-        key={author}
-        name="author"
-        aria-label="Filter by author"
-        defaultValue={author}
-        onChange={(e) => router.push(withParams(params, { author: e.target.value }))}
-        className={`min-w-[8rem] ${FILTER_FIELD}`}
-      >
-        <option value="">All authors</option>
-        {authors.map((a) => (
-          <option key={a.id} value={a.name}>
-            {a.name}
-          </option>
-        ))}
-      </select>
-
-      <TagFilterFields selectedIds={selectedTagIds} />
-      <CarriedFields params={params} />
-
-      <noscript>
-        <button type="submit" className={`px-3 py-1.5 ${BUTTON_PRIMARY}`}>
-          Apply
-        </button>
-      </noscript>
-    </form>
+    </ParamForm>
   );
 }
 
 /**
- * Everything else in the address, restated as hidden fields — the finished
- * shelf being open, and whatever the page learns to remember next.
+ * A control that navigates, wrapped in the form it would be without
+ * JavaScript.
  *
- * Only a no-JavaScript submit reads these: with JavaScript the selects
- * navigate, carrying the whole address across themselves. They are here so
- * that fallback narrows the library rather than also collapsing the shelf
- * the reader had opened.
+ * The form is not decoration: with no JavaScript the select still submits it,
+ * which is what the `<noscript>` button is for. Everything else in the
+ * address rides along as hidden fields — the tags picked, the finished shelf
+ * being open — since a GET form sends exactly its own fields and would
+ * otherwise clear them.
  */
-function CarriedFields({ params }: { params: SearchParams }) {
-  const own = new Set([SORT_PARAM, "author", TAG_PARAM]);
+function ParamForm({
+  params,
+  own,
+  className = "",
+  children,
+}: {
+  params: SearchParams;
+  /** The keys this form's own controls write. Everything else is carried. */
+  own: string[];
+  className?: string;
+  children: ReactNode;
+}) {
+  const mine = new Set(own);
 
   return (
-    <>
+    <form
+      method="get"
+      action="/"
+      className={`flex flex-wrap items-center gap-2 ${className}`}
+    >
+      {children}
+
       {Object.entries(params).flatMap(([key, value]) => {
-        if (own.has(key)) return [];
+        if (mine.has(key)) return [];
         const all = typeof value === "string" ? [value] : (value ?? []);
         return all
           .filter((one) => one !== "")
@@ -114,6 +137,12 @@ function CarriedFields({ params }: { params: SearchParams }) {
             <input key={`${key}-${index}`} type="hidden" name={key} value={one} />
           ));
       })}
-    </>
+
+      <noscript>
+        <button type="submit" className={`px-3 py-1.5 ${BUTTON_PRIMARY}`}>
+          Apply
+        </button>
+      </noscript>
+    </form>
   );
 }
