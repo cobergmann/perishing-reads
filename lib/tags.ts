@@ -74,7 +74,35 @@ export type TagOption = {
   /** When this tag was last put on an item, or null if it never has been. */
   lastUsedAt: number | null;
   createdAt: number;
+  /**
+   * Set only where an archived tag still has to be shown — a filter that is
+   * already narrowed by one. Archived tags are otherwise left out of every
+   * list, which is what archiving is for.
+   */
+  archived?: boolean;
 };
+
+/**
+ * The chips a filter row should offer: the ones normally on offer, plus any
+ * tag the filter is already narrowed by that is missing from them.
+ *
+ * A tag can be filtered by and absent from the list at once — archived while
+ * a filter on it was open, or live but carried by nothing highlighted on the
+ * page that only offers highlighted ones. Leaving it out would show a
+ * narrowed library with nothing on screen explaining why, and no chip to
+ * click to widen it again.
+ *
+ * Appended rather than sorted in: these are exceptions, and the order of the
+ * ones normally offered is the order the reader has learned.
+ */
+export function mergeSelectedTags(
+  offered: TagOption[],
+  selected: TagOption[],
+): TagOption[] {
+  const known = new Set(offered.map((tag) => tag.id));
+  const extra = selected.filter((tag) => !known.has(tag.id));
+  return extra.length > 0 ? [...offered, ...extra] : offered;
+}
 
 /**
  * The order tags are offered in: most recently used first, then — for a tag

@@ -71,8 +71,34 @@ not. Search, source and author go on narrowing as they always did, so tags
 are the one filter that adds rather than subtracts.
 
 Tags live in the address as `?tag=…`, by id rather than by name, so renaming
-one later won't break a link you kept. Whatever is picked survives pressing
+one doesn't break a link you kept. Whatever is picked survives pressing
 **Filter**, and **Clear** clears tags along with everything else.
+
+If a filter is narrowed by a tag that isn't on offer — one you archived while
+the filter was open — the chip is shown anyway, marked *archived*, so what
+the page is narrowed by is always on screen and always clickable. A tag that
+has been deleted since can't be shown at all, so the page says how many of
+them there were rather than just coming back empty.
+
+**Managing tags.** Under **Tags** on `/account`: every tag with how many
+articles carry it, and **Rename**, **Archive** and **Delete** on each.
+
+*Rename* changes it everywhere at once, which is the point of tags being rows
+rather than words stored on each article. You can't rename onto a name you
+already use — it'd leave two tags you couldn't tell apart — and the refusal
+names the one in the way.
+
+*Archive* is for a project you've finished with. The tag and everything it's
+on are kept, but it stops being offered when you're tagging or filtering.
+Archived tags collect under their own heading with **Restore** beside them.
+Nothing archives a tag on its own: nothing in a reading library can tell that
+a thesis is finished, and a prompt that guessed would be wrong more often
+than not. The one nudge is on the add screen, where expanding a long chip row
+mentions that archiving exists.
+
+*Delete* is for a tag that shouldn't have existed. It comes off everything
+carrying it; the articles and highlights are untouched, and the confirmation
+says how many articles it affects before you commit.
 
 **Reading and highlighting.** An article renders from this device's own copy
 of it first and the server's second, so reopening something you have read
@@ -488,18 +514,17 @@ differs.
 - **Kindle e-books** can't be pulled in for in-app reading (DRM). Importing
   Kindle highlights from `My Clippings.txt` is a natural future addition, not
   built yet.
-- **Tags can't be renamed, archived or deleted yet** — that's its own change.
-  So a tag made by mistake can only be taken off the items carrying it, and
-  it stays in the pickers and the filter row afterwards.
+- **Tag management lives on the account page for now.** It sits under your
+  profile because there isn't yet a better home for it; a settings area of
+  its own is the eventual answer, not this.
 - **A tag filter reaches whole articles, not individual passages.** Filtering
   `/highlights` by a tag shows every highlight in every article carrying it —
   including ones you marked long before the tag existed, or for a different
   reason entirely. Tags belong to articles; highlights inherit them. Usually
   what you want, and worth knowing when it isn't.
-- **Filtering the library by a tag that no longer exists shows an empty
-  library and says nothing.** The address keeps the id, no chip lights up,
-  and only **Clear** explains it. `/highlights` says so properly; the library
-  doesn't yet.
+- **Deleting a tag can't be undone.** Archiving is the reversible one; delete
+  takes the tag off everything carrying it with no way back. The confirmation
+  says how many articles it comes off, and that's the only safety net.
 - **Tagging is one item at a time.** There's no multi-select, so filing a
   library built up before tags existed means opening each item's menu in
   turn. Deliberate — a selection mode is a lot of interaction for one moment
