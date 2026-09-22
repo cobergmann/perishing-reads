@@ -403,6 +403,19 @@ export function useHighlightPopover({
     </>
   );
 
+  // The note on the highlight the toolbar is for, read back from the store
+  // rather than captured into the popover's state. That covers the case where
+  // a selection turns out to overlap a passage highlighted earlier: the
+  // popover becomes an "existing" one partway through, pointing at a
+  // highlight that may well carry a note the reader wrote weeks ago.
+  const note = popover?.highlightId
+    ? (highlightsById[popover.highlightId]?.note ?? null)
+    : null;
+
+  // "Note" on a highlight with nothing on it yet, "Edit note" on one whose
+  // note is sitting right above the button.
+  const noteLabel = note ? "Edit note" : "Note";
+
   // Undo · Copy · Note on a highlight just made, Copy · Note · Delete on one
   // opened by tapping. Described rather than written out twice so the
   // dividers between them can't be miscounted, and so each button's disabled
@@ -420,14 +433,14 @@ export function useHighlightPopover({
           { key: "copy", label: copyLabel, onClick: () => runCopy(popover.text), wide: true },
           {
             key: "note",
-            label: <>Note<Hint>n</Hint></>,
+            label: <>{noteLabel}<Hint>n</Hint></>,
             onClick: openNoteDialog,
             disabled: !popover.highlightId,
           },
         ]
       : [
           { key: "copy", label: copyLabel, onClick: () => runCopy(popover.text), wide: true },
-          { key: "note", label: <>Note<Hint>n</Hint></>, onClick: openNoteDialog },
+          { key: "note", label: <>{noteLabel}<Hint>n</Hint></>, onClick: openNoteDialog },
           {
             key: "delete",
             label: <>Delete<Hint>d</Hint></>,
@@ -442,22 +455,41 @@ export function useHighlightPopover({
       {popover && (
         <div
           ref={popoverRef}
-          className="fixed z-50 flex overflow-hidden rounded-md border border-border-strong bg-background shadow-lg"
+          className="fixed z-50 flex flex-col overflow-hidden rounded-md border border-border-strong bg-background shadow-lg"
         >
-          {actions.map((action, i) => (
-            <Fragment key={action.key}>
-              {i > 0 && <div className="w-px bg-border-strong" />}
-              <button
-                onClick={action.onClick}
-                disabled={action.disabled}
-                className={`${action.wide ? COPY_BUTTON : POPOVER_BUTTON} ${
-                  action.danger ? "text-danger" : ""
-                }`}
-              >
-                {action.label}
-              </button>
-            </Fragment>
-          ))}
+          {note && (
+            // Capped and scrollable rather than allowed to grow: a long note
+            // would otherwise push its own actions off the screen, and
+            // positionPopover can only flip the panel above or below the
+            // passage, not shrink it to fit. A `scroll` event does not
+            // bubble, so scrolling in here never reaches the listener that
+            // dismisses the toolbar when the article is scrolled.
+            <div className="max-h-[40vh] w-[min(22rem,calc(100vw-2rem))] overflow-y-auto overscroll-contain border-b border-border-strong px-4 py-3">
+              <p className="border-l-2 border-highlight-rule pl-3 font-reading text-sm leading-relaxed whitespace-pre-wrap text-muted">
+                {note}
+              </p>
+            </div>
+          )}
+          {/* The buttons size themselves when they are the whole panel. Under
+              a note they share its width instead, which also fixes each one's
+              width — so Copy swapping its label for "Copied" still can't
+              resize a panel whose position was set once, in pixels. */}
+          <div className={`flex ${note ? "[&>button]:flex-1" : ""}`}>
+            {actions.map((action, i) => (
+              <Fragment key={action.key}>
+                {i > 0 && <div className="w-px bg-border-strong" />}
+                <button
+                  onClick={action.onClick}
+                  disabled={action.disabled}
+                  className={`${action.wide ? COPY_BUTTON : POPOVER_BUTTON} ${
+                    action.danger ? "text-danger" : ""
+                  }`}
+                >
+                  {action.label}
+                </button>
+              </Fragment>
+            ))}
+          </div>
         </div>
       )}
 

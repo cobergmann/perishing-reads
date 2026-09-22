@@ -9,6 +9,7 @@ function highlight(
   id: string,
   startOffset: number,
   endOffset: number,
+  note: string | null = null,
 ): Highlight {
   return {
     id,
@@ -16,7 +17,7 @@ function highlight(
     text: "",
     startOffset,
     endOffset,
-    note: null,
+    note,
     createdAt: new Date(0),
   };
 }
@@ -74,6 +75,39 @@ test("overlapping highlights each stay addressable rather than one swallowing th
   // Both ids anchor exactly once, on the first run that carries them.
   assert.equal((html.match(/id="highlight-outer"/g) ?? []).length, 1);
   assert.equal((html.match(/id="highlight-inner"/g) ?? []).length, 1);
+});
+
+test("a note on a highlight is announced on every mark it splits into", () => {
+  // The rule under an annotated passage is the only thing on the page saying
+  // there is a note to open, so a highlight that wraps or crosses a
+  // formatting boundary has to carry it on each piece, not just the first.
+  const formatting: Formatting = { spans: [{ type: "bold", start: 4, end: 8 }], blocks: [] };
+  const html = render("aaaabbbbcccc", [highlight("h1", 2, 10, "worth returning to")], formatting);
+  const marks = html.match(/<mark[^>]*>/g) ?? [];
+  assert.equal(marks.length, 3);
+  assert.ok(marks.every((m) => m.includes("data-has-note")));
+  // Only its presence travels — the note itself is read in the popover, and
+  // putting it in the paragraph would shift every offset after it.
+  assert.ok(!html.includes("worth returning to"));
+});
+
+test("a highlight without a note says nothing", () => {
+  const html = render("abcdef", [highlight("h1", 0, 6)]);
+  assert.ok(!html.includes("data-has-note"));
+});
+
+test("a plain highlight nested in an annotated one is not ruled", () => {
+  // A tap on the shared run opens the inner highlight, which has no note, so
+  // ruling it would promise one that never appears.
+  const html = render("abcdefghij", [
+    highlight("outer", 0, 10, "a note"),
+    highlight("inner", 3, 6),
+  ]);
+  const marks = html.match(/<mark[^>]*>/g) ?? [];
+  assert.equal(marks.length, 3);
+  assert.ok(marks[0].includes("data-has-note"));
+  assert.ok(!marks[1].includes("data-has-note"));
+  assert.ok(marks[2].includes("data-has-note"));
 });
 
 test("a highlight is clamped to the paragraph it overlaps", () => {

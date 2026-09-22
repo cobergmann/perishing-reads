@@ -226,6 +226,7 @@ export function ReaderScreen({ itemId }: { itemId: string }) {
             id: h.id,
             startOffset: h.startOffset,
             endOffset: h.endOffset,
+            hasNote: Boolean(h.note),
           }))}
           onChanged={showLocal}
         />
