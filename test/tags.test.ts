@@ -5,10 +5,12 @@ import {
   displayTagName,
   MAX_TAG_NAME_LENGTH,
   normalizeTagName,
+  mergeSelectedTags,
   sortTagsByRecency,
   validateTagName,
   visibleTagChips,
   VISIBLE_TAG_CHIPS,
+  type TagOption,
 } from "@/lib/tags";
 
 // --- what makes two names the same tag -----------------------------------
@@ -151,4 +153,43 @@ test("a selected tag from the tail costs no unselected one its place", () => {
 test("selecting tags already on screen does not lengthen the row", () => {
   const visible = visibleTagChips(chips(12), new Set(["t0", "t3"]), false);
   assert.equal(visible.length, VISIBLE_TAG_CHIPS);
+});
+
+// --- a filter narrowed by a tag that is not on offer ----------------------
+
+const option = (id: string, extra: Partial<TagOption> = {}): TagOption => ({
+  id,
+  name: id,
+  lastUsedAt: null,
+  createdAt: 0,
+  ...extra,
+});
+
+test("a tag already filtered by is added when it is not on offer", () => {
+  // Archived while a filter on it was open. Leaving it out would show a
+  // narrowed page with no chip explaining why, and no way to widen it again.
+  const merged = mergeSelectedTags(
+    [option("a"), option("b")],
+    [option("archived", { archived: true })],
+  );
+  assert.deepEqual(merged.map((t) => t.id), ["a", "b", "archived"]);
+  assert.equal(merged.at(-1)?.archived, true);
+});
+
+test("a tag already on offer is not added twice", () => {
+  const merged = mergeSelectedTags([option("a"), option("b")], [option("a")]);
+  assert.deepEqual(merged.map((t) => t.id), ["a", "b"]);
+});
+
+test("nothing to add leaves the offered list exactly as it was", () => {
+  const offered = [option("a")];
+  assert.equal(mergeSelectedTags(offered, []), offered);
+});
+
+test("the offered order is not disturbed by what gets appended", () => {
+  const merged = mergeSelectedTags(
+    [option("a"), option("b"), option("c")],
+    [option("z"), option("b")],
+  );
+  assert.deepEqual(merged.map((t) => t.id), ["a", "b", "c", "z"]);
 });

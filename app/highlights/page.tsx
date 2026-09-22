@@ -6,7 +6,7 @@ import { requireUserId } from "@/lib/supabase/dal";
 import { stringArrayParam, stringParam } from "@/lib/search-params";
 import { BUTTON_PRIMARY, FILTER_FIELD, PageHeading } from "@/app/components/ui";
 import { HighlightCard } from "./highlight-card";
-import { tagsWithHighlightsForUser } from "@/lib/tag-queries";
+import { tagFilterOptions, tagsWithHighlightsForUser } from "@/lib/tag-queries";
 import { TAG_PARAM } from "@/lib/tag-filter";
 import {
   TagFilterFields,
@@ -86,6 +86,10 @@ async function HighlightsContent({
     }),
     tagsWithHighlightsForUser(userId),
   ]);
+
+  // Same as the library: a tag archived since the filter was set still has
+  // to be visible, and one deleted since has to be accounted for.
+  const tagFilter = await tagFilterOptions(userId, tagIds, tags);
 
   const totalHighlights = articles.reduce(
     (sum, a) => sum + a._count.highlights,
@@ -192,9 +196,9 @@ async function HighlightsContent({
           <TagFilterFields selectedIds={tagIds} />
         </form>
 
-        {tags.length > 0 && (
+        {tagFilter.options.length > 0 && (
           <TagFilterRow
-            tags={tags}
+            tags={tagFilter.options}
             selectedIds={tagIds}
             params={sp}
             pathname="/highlights"

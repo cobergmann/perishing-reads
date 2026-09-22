@@ -12,6 +12,8 @@ import {
 } from "@/app/components/ui";
 import { stringParam } from "@/lib/search-params";
 import { DownloadsSection } from "./downloads-section";
+import { TagsSection } from "./tags-section";
+import { allTagsForUser } from "@/lib/tag-queries";
 import { checkUsernameAvailableForAccount, updateAccount } from "./actions";
 
 export default function AccountPage(props: PageProps<"/account">) {
@@ -21,6 +23,12 @@ export default function AccountPage(props: PageProps<"/account">) {
 
       <Suspense fallback={<AccountSkeleton />}>
         <AccountForm searchParams={props.searchParams} />
+      </Suspense>
+
+      {/* Its own boundary: the tag list is a second round trip and has no
+          business holding up the account form above it. */}
+      <Suspense fallback={<SkeletonBlock className="h-24 w-full" />}>
+        <TagsList />
       </Suspense>
 
       <DownloadsSection />
@@ -80,4 +88,9 @@ async function AccountForm({
       </form>
     </>
   );
+}
+
+async function TagsList() {
+  const userId = await requireUserId();
+  return <TagsSection tags={await allTagsForUser(userId)} />;
 }

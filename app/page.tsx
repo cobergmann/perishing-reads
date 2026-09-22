@@ -10,7 +10,7 @@ import { SOURCE_LABELS, SOURCE_VALUES } from "@/lib/sources";
 import { stringArrayParam, stringParam } from "@/lib/search-params";
 import { BUTTON_PRIMARY, FILTER_FIELD, PageHeading } from "@/app/components/ui";
 import { readingTimeLabel } from "@/lib/reading-time";
-import { liveTagsForUser } from "@/lib/tag-queries";
+import { liveTagsForUser, tagFilterOptions } from "@/lib/tag-queries";
 import { TAG_PARAM } from "@/lib/tag-filter";
 import {
   TagFilterFields,
@@ -83,6 +83,12 @@ async function LibraryContent({
     liveTagsForUser(userId),
   ]);
 
+  // Resolves what the address is actually filtering by — including a tag
+  // that has been archived since, and counting any that no longer exist.
+  // Without this the library simply came back narrowed, or empty, with
+  // nothing on screen saying why.
+  const tagFilter = await tagFilterOptions(userId, tagIds, tags);
+
   const hasFilters = q || source || author || tagIds.length > 0;
 
   return (
@@ -137,8 +143,25 @@ async function LibraryContent({
           <TagFilterFields selectedIds={tagIds} />
         </form>
 
-        {tags.length > 0 && (
-          <TagFilterRow tags={tags} selectedIds={tagIds} params={sp} />
+        {tagFilter.options.length > 0 && (
+          <TagFilterRow
+            tags={tagFilter.options}
+            selectedIds={tagIds}
+            params={sp}
+          />
+        )}
+
+        {tagFilter.unknown > 0 && (
+          <p className="text-muted">
+            {tagFilter.unknown === 1
+              ? "One tag in this filter no longer exists"
+              : `${tagFilter.unknown} tags in this filter no longer exist`}
+            , so nothing can match it.{" "}
+            <Link href="/" className="underline underline-offset-2">
+              Clear the filter
+            </Link>
+            .
+          </p>
         )}
       </div>
 

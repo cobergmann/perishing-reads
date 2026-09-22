@@ -57,6 +57,13 @@ export function TagFilterRow({
             }`}
           >
             {tag.name}
+            {/* Only ever shown on a tag the filter is already narrowed by:
+                archiving takes a tag out of this row, so the one place it can
+                still appear is where leaving it out would hide why the page
+                is narrowed. Saying so is what stops it reading as a bug. */}
+            {tag.archived && (
+              <span className="ml-1.5 text-xs opacity-70">archived</span>
+            )}
           </Link>
         );
       })}

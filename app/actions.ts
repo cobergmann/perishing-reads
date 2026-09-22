@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { requireUserId } from "@/lib/supabase/dal";
 import { deletePdfObject } from "@/lib/storage";
 import { resolveTagIds } from "@/lib/tag-write";
+import { displayTagName, normalizeTagName, validateTagName } from "@/lib/tags";
 
 export async function deleteItem(data: { itemId: string }) {
   const userId = await requireUserId();
@@ -69,4 +70,109 @@ export async function setItemTags(data: {
 
   revalidatePath("/");
   return item.tags;
+}
+
+/**
+ * Every page a tag's name or existence is visible on.
+ *
+ * Tags are shown on library rows, offered by both filter rows and named on
+ * the management screen, so a rename that refreshed only one of them would
+ * leave the old name on the others until something else happened to
+ * invalidate them.
+ */
+function revalidateTagSurfaces() {
+  revalidatePath("/");
+  revalidatePath("/highlights");
+  revalidatePath("/account");
+}
+
+/** The caller's own tag, or null. Every write below starts here: an id from
+ * a browser is a request, not a fact. */
+async function ownedTag(userId: string, tagId: string) {
+  return prisma.tag.findFirst({
+    where: { id: tagId, userId },
+    select: { id: true },
+  });
+}
+
+export type RenameResult = { ok: true } | { ok: false; error: string };
+
+/**
+ * Returns its refusals rather than throwing them.
+ *
+ * A name already taken, or an empty one, is an ordinary thing to type — not a
+ * bug. Next.js redacts the message of an error thrown out of a Server Action
+ * in a production build and hands the client a generic one instead, so a
+ * thrown refusal reads perfectly in `next dev` and says nothing useful to
+ * anyone actually using the app. Returned values cross that boundary intact.
+ */
+export async function renameTag(data: {
+  tagId: string;
+  name: string;
+}): Promise<RenameResult> {
+  const userId = await requireUserId();
+  // Not an expected error: the UI never offers a tag that is not the
+  // caller's, so reaching this means a crafted request rather than a typo.
+  if (!(await ownedTag(userId, data.tagId))) throw new Error("Not your tag.");
+
+  const problem = validateTagName(data.name);
+  if (problem) return { ok: false, error: problem };
+
+  const name = displayTagName(data.name);
+  const nameLower = normalizeTagName(name);
+
+  // Renaming onto a name already taken would mean two tags the reader cannot
+  // tell apart, which is what the unique index exists to prevent. Caught here
+  // so the answer names the other tag rather than surfacing a constraint.
+  const clash = await prisma.tag.findFirst({
+    where: { userId, nameLower, NOT: { id: data.tagId } },
+    select: { name: true },
+  });
+  if (clash) {
+    return { ok: false, error: `You already have a tag called “${clash.name}”.` };
+  }
+
+  await prisma.tag.update({
+    where: { id: data.tagId },
+    data: { name, nameLower },
+  });
+
+  revalidateTagSurfaces();
+  return { ok: true };
+}
+
+/**
+ * Archiving keeps everything and only stops offering the tag: the items go
+ * on carrying it, and unarchiving puts it back exactly as it was. That is
+ * the whole difference from deleting, and why a finished project can be got
+ * out of the way without anyone having to decide whether they still want the
+ * record of it.
+ */
+export async function setTagArchived(data: { tagId: string; archived: boolean }) {
+  const userId = await requireUserId();
+  if (!(await ownedTag(userId, data.tagId))) throw new Error("Not your tag.");
+
+  await prisma.tag.update({
+    where: { id: data.tagId },
+    data: { archivedAt: data.archived ? new Date() : null },
+  });
+
+  revalidateTagSurfaces();
+}
+
+/**
+ * Deleting takes the tag off everything carrying it. The items are untouched
+ * — only the link goes, which the join table's cascade handles.
+ *
+ * Kept distinct from archiving on purpose: archive is for a project that has
+ * finished, delete is for a tag that should never have existed.
+ */
+export async function deleteTag(data: { tagId: string }) {
+  const userId = await requireUserId();
+
+  // deleteMany rather than delete, so an id that is not the caller's removes
+  // nothing rather than throwing about a row they should not know exists.
+  await prisma.tag.deleteMany({ where: { id: data.tagId, userId } });
+
+  revalidateTagSurfaces();
 }
