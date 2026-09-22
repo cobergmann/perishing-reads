@@ -7,10 +7,15 @@ import { DownloadedBadge } from "@/app/components/downloaded-badge";
 import { SkeletonBlock, SkeletonRows } from "@/app/components/skeleton";
 import { requireUserId } from "@/lib/supabase/dal";
 import { SOURCE_LABELS, SOURCE_VALUES } from "@/lib/sources";
-import { stringParam } from "@/lib/search-params";
+import { stringArrayParam, stringParam } from "@/lib/search-params";
 import { BUTTON_PRIMARY, FILTER_FIELD, PageHeading } from "@/app/components/ui";
 import { readingTimeLabel } from "@/lib/reading-time";
 import { liveTagsForUser } from "@/lib/tag-queries";
+import { TAG_PARAM } from "@/lib/tag-filter";
+import {
+  TagFilterFields,
+  TagFilterRow,
+} from "@/app/components/tag-filter-row";
 
 // The heading and the Add link know nothing about the user, so they render
 // into the static shell. Reading searchParams or hitting the database up here
@@ -51,6 +56,7 @@ async function LibraryContent({
   const q = stringParam(sp, "q").trim();
   const source = stringParam(sp, "source");
   const author = stringParam(sp, "author");
+  const tagIds = stringArrayParam(sp, TAG_PARAM);
 
   const [items, authors, tags] = await Promise.all([
     prisma.item.findMany({
@@ -60,6 +66,7 @@ async function LibraryContent({
           q ? { title: { contains: q, mode: "insensitive" } } : {},
           source ? { source: source as SourceType } : {},
           author ? { authors: { some: { name: author } } } : {},
+          tagIds.length > 0 ? { tags: { some: { id: { in: tagIds } } } } : {},
         ],
       },
       include: {
@@ -76,57 +83,64 @@ async function LibraryContent({
     liveTagsForUser(userId),
   ]);
 
-  const hasFilters = q || source || author;
+  const hasFilters = q || source || author || tagIds.length > 0;
 
   return (
     <div className="space-y-8">
-      <form
-        method="get"
-        className="flex flex-wrap items-center gap-3 border-b border-border pb-6 text-sm"
-      >
-        <input
-          type="text"
-          name="q"
-          defaultValue={q}
-          placeholder="Search titles…"
-          className={`min-w-[10rem] ${FILTER_FIELD}`}
-        />
-        <select
-          name="source"
-          defaultValue={source}
-          className={`min-w-[8rem] ${FILTER_FIELD}`}
+      <div className="space-y-3 border-b border-border pb-6 text-sm">
+        <form
+          method="get"
+          className="flex flex-wrap items-center gap-3"
         >
-          <option value="">All sources</option>
-          {SOURCE_VALUES.map((s) => (
-            <option key={s} value={s}>
-              {SOURCE_LABELS[s]}
-            </option>
-          ))}
-        </select>
-        <select
-          name="author"
-          defaultValue={author}
-          className={`min-w-[8rem] ${FILTER_FIELD}`}
-        >
-          <option value="">All authors</option>
-          {authors.map((a) => (
-            <option key={a.id} value={a.name}>
-              {a.name}
-            </option>
-          ))}
-        </select>
-        <button
-          type="submit"
-          className={`px-3 py-1.5 ${BUTTON_PRIMARY}`}
-        >
-          Filter
-        </button>
-        {hasFilters && (
-          <Link href="/" className="text-muted underline underline-offset-2">
-            Clear
-          </Link>
+          <input
+            type="text"
+            name="q"
+            defaultValue={q}
+            placeholder="Search titles…"
+            className={`min-w-[10rem] ${FILTER_FIELD}`}
+          />
+          <select
+            name="source"
+            defaultValue={source}
+            className={`min-w-[8rem] ${FILTER_FIELD}`}
+          >
+            <option value="">All sources</option>
+            {SOURCE_VALUES.map((s) => (
+              <option key={s} value={s}>
+                {SOURCE_LABELS[s]}
+              </option>
+            ))}
+          </select>
+          <select
+            name="author"
+            defaultValue={author}
+            className={`min-w-[8rem] ${FILTER_FIELD}`}
+          >
+            <option value="">All authors</option>
+            {authors.map((a) => (
+              <option key={a.id} value={a.name}>
+                {a.name}
+              </option>
+            ))}
+          </select>
+          <button
+            type="submit"
+            className={`px-3 py-1.5 ${BUTTON_PRIMARY}`}
+          >
+            Filter
+          </button>
+          {hasFilters && (
+            <Link href="/" className="text-muted underline underline-offset-2">
+              Clear
+            </Link>
+          )}
+          <TagFilterFields selectedIds={tagIds} />
+        </form>
+
+        {tags.length > 0 && (
+          <TagFilterRow tags={tags} selectedIds={tagIds} params={sp} />
         )}
-      </form>
+      </div>
 
       {items.length === 0 ? (
         <p className="text-sm text-muted">

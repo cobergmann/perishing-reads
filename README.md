@@ -59,6 +59,21 @@ when you click away from it is the wrong place to leave unsaved work. The
 list of tags deliberately doesn't re-sort while the menu is open, so the next
 one you want doesn't move out from under the cursor.
 
+**Filtering by tag.** The library's filter row carries the same chips, and
+one click narrows to that tag — no **Filter** press, since a chip is meant to
+be cheaper than the dropdowns beside it. Eight are shown, most recently used
+first, with **Show all** for the rest.
+
+Picking two tags *widens* the list: anything carrying either one is shown.
+That's the reading that matches what a tag is for — "everything for
+opportunity B or C" is a question people have, "everything that is both" is
+not. Search, source and author go on narrowing as they always did, so tags
+are the one filter that adds rather than subtracts.
+
+Tags live in the address as `?tag=…`, by id rather than by name, so renaming
+one later won't break a link you kept. Whatever is picked survives pressing
+**Filter**, and **Clear** clears tags along with everything else.
+
 **Reading and highlighting.** An article renders from this device's own copy
 of it first and the server's second, so reopening something you have read
 before appears without waiting on a round trip. Release a selection and the
@@ -460,10 +475,13 @@ differs.
 - **Kindle e-books** can't be pulled in for in-app reading (DRM). Importing
   Kindle highlights from `My Clippings.txt` is a natural future addition, not
   built yet.
-- **There's no way to filter by tag yet**, nor to rename, archive or delete
-  one — each is its own change. So tags are visible and editable but not yet
-  useful for finding anything, and a tag made by mistake can only be taken
-  off the items carrying it, not removed.
+- **Tags can't be renamed, archived or deleted yet** — that's its own change.
+  So a tag made by mistake can only be taken off the items carrying it, and
+  it stays in the pickers and the filter row afterwards.
+- **`/highlights` can't be filtered by tag yet.** The library can, but the
+  register can't, so gathering every passage marked for one project still
+  means going article by article. That's the next change, and the one the
+  whole feature is for.
 - **Tagging is one item at a time.** There's no multi-select, so filing a
   library built up before tags existed means opening each item's menu in
   turn. Deliberate — a selection mode is a lot of interaction for one moment
