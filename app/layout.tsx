@@ -4,7 +4,6 @@ import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { Nav } from "./components/nav";
 import { NavIdentity, MobileNavGate } from "./components/nav-identity";
-import { SyncStatus } from "./components/sync-status";
 import { ServiceWorker } from "./components/service-worker";
 import { SCROLL_ROOT_ID } from "@/lib/scroll-root";
 import "./globals.css";
@@ -72,11 +71,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <Nav>
           <NavIdentity />
         </Nav>
-        {/* Under the header and above the scroller, so it is part of the
-            fixed chrome rather than something the article scrolls past. */}
-        <SyncStatus />
-        {/* Under the header and above the scroller, so it is part of the
-            fixed chrome rather than something the article scrolls past. */}
         <main
           id={SCROLL_ROOT_ID}
           className="min-h-0 flex-1 overflow-y-auto overscroll-contain"

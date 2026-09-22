@@ -1,5 +1,6 @@
 import { newId } from "@/lib/id";
 import { openLocalDb, type LocalHighlight, type OutboxEntry } from "./db";
+import { announceOutboxChange } from "./outbox-events";
 
 // The queue of writes the server has not accepted yet.
 //
@@ -68,7 +69,7 @@ export async function enqueue(
   const db = openLocalDb(userId);
   const dedupeKey = dedupeKeyFor(write);
 
-  return db.transaction("rw", db.outbox, async () => {
+  const entry = await db.transaction("rw", db.outbox, async () => {
     let createdAt = now;
     let id = newId();
     // One past whatever is furthest along, read inside the transaction so two
@@ -96,6 +97,13 @@ export async function enqueue(
     await db.outbox.put(entry);
     return entry;
   });
+
+  // Announced after the transaction, not inside it: whoever is listening
+  // drains the queue, and draining it reads the queue back. Saying so while
+  // the write that caused it is still uncommitted would have the drain miss
+  // the very write it was told about.
+  announceOutboxChange();
+  return entry;
 }
 
 /**

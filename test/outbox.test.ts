@@ -19,6 +19,7 @@ import {
   updateNoteLocally,
   updateProgressLocally,
 } from "@/lib/local/mutations";
+import { onOutboxChange } from "@/lib/local/outbox-events";
 import { purgeAccount, readItem, saveItem } from "@/lib/local/store";
 
 const READER = "33333333-3333-4333-8333-333333333333";
@@ -264,4 +265,29 @@ test("one reader's queue is not another's", async () => {
 
   await purgeAccount(READER);
   await purgeAccount(other);
+});
+
+test("a queued write is announced once it can be read back", async () => {
+  // The announcement is what gets an ordinary write sent now rather than on
+  // the next thirty-second tick, and whoever hears it drains the queue by
+  // reading it. Announcing from inside the transaction would have that read
+  // happen against a write not yet committed — so this asserts the order,
+  // not merely that something fired.
+  const stand_in = new EventTarget();
+  (globalThis as { window?: EventTarget }).window = stand_in;
+
+  let readBack: Promise<number> | null = null;
+  const stopListening = onOutboxChange(() => {
+    readBack = pendingCount(READER);
+  });
+
+  try {
+    await enqueue(READER, { kind: "item.progress", itemId: "a1", progress: 10 });
+    assert.notEqual(readBack, null, "queueing a write announced nothing");
+    assert.equal(await readBack, 1);
+  } finally {
+    stopListening();
+    delete (globalThis as { window?: EventTarget }).window;
+    await purgeAccount(READER);
+  }
 });

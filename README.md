@@ -105,8 +105,17 @@ them, and can be removed from either place.
 
 Highlighting works there too. A highlight, a note or a change of progress
 made without a network is saved on the device and queued, appears
-immediately, and goes to the server when there is a connection again — the
-header says how many are waiting, and says nothing when none are.
+immediately, and goes to the server when there is a connection again — a
+notice below the header says how many are waiting, and says nothing when
+none are.
+
+Every write takes that same route, connection or not, so with one the queue
+is somewhere a write passes through rather than somewhere it waits: queueing
+a write sends it. Nothing is said while that happens. The notice is for a
+write that is *still* owed after an attempt to send it, which on a working
+connection is none of them — it hangs off the bottom edge of the header
+rather than occupying a row, so appearing and going does not move the text
+being read.
 
 PDFs are deliberately not downloadable; see the limitations below.
 
@@ -342,7 +351,7 @@ differs.
   connection, not immediately.** Highlights, notes and progress made without
   a network are saved here and queued; they appear straight away and sync
   when there is a connection, so a second device does not see them until
-  then. The header says how many are waiting.
+  then. The notice below the header says how many are waiting.
 - **A queued write is given up on after five refusals.** A write the server
   keeps rejecting — for an article deleted from another device, say — is
   eventually dropped rather than retried forever, and nothing tells the
