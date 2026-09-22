@@ -47,6 +47,18 @@ Every library row shows the tags its item carries. That is deliberate rather
 than decorative: a missing or wrong tag is only ever noticed while scanning
 the list, which is the one moment anybody would fix it.
 
+**Tagging something you already have.** Every library row's ⋯ menu offers
+**Add tags** — the tags already on it, a field that searches the rest, and
+the same inline create. Unlike the add screen's chip row, this searches
+rather than laying every tag out, because by then the candidates are every
+tag you have and the menu is too narrow to show them.
+
+Changes save as you make them, with no **Save** to press: this is the path a
+back catalogue gets filed through, one item at a time, and a menu that closes
+when you click away from it is the wrong place to leave unsaved work. The
+list of tags deliberately doesn't re-sort while the menu is open, so the next
+one you want doesn't move out from under the cursor.
+
 **Reading and highlighting.** An article renders from this device's own copy
 of it first and the server's second, so reopening something you have read
 before appears without waiting on a round trip. Release a selection and the
@@ -448,10 +460,15 @@ differs.
 - **Kindle e-books** can't be pulled in for in-app reading (DRM). Importing
   Kindle highlights from `My Clippings.txt` is a natural future addition, not
   built yet.
-- **Tags can only be put on something as it's added.** There's no way yet to
-  tag an item already in the library, to filter by tag, or to rename, archive
-  or delete a tag — each of those is its own change. Until the first of them
-  lands, a library built up before tags existed stays untagged.
+- **There's no way to filter by tag yet**, nor to rename, archive or delete
+  one — each is its own change. So tags are visible and editable but not yet
+  useful for finding anything, and a tag made by mistake can only be taken
+  off the items carrying it, not removed.
+- **Tagging is one item at a time.** There's no multi-select, so filing a
+  library built up before tags existed means opening each item's menu in
+  turn. Deliberate — a selection mode is a lot of interaction for one moment
+  in the app's life — but it does mean a large back catalogue gets tagged
+  slowly, as you revisit things.
 - **A tag made on the review screen and then abandoned is not created.** New
   names are written with the item, so backing out of the review screen leaves
   nothing behind — but it also means a tag you typed there is gone if you
