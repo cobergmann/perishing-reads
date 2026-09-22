@@ -31,6 +31,23 @@ highlight is saved immediately — no confirm step. A small toolbar appears offe
 **Delete** when you tap one that already exists. Articles track reading
 progress as you scroll.
 
+**Notes in the text.** A highlight you have written a note on carries a thin
+rule underneath it — quiet enough to read past, findable when you are looking
+for it, and drawn in a PDF as well as an article. Tapping the passage opens
+the same toolbar as any other highlight with
+the note above it, so reading a note and acting on the highlight are one
+gesture rather than a trip to `/highlights` and back. The toolbar's middle
+button then reads **Edit note** rather than **Note**. A long note scrolls
+inside the panel instead of pushing the buttons off the screen.
+
+The rule follows the highlight a tap would act on, which is what makes it
+trustworthy: where a plain highlight sits inside an annotated one, the nested
+words are left unruled, since tapping there opens the inner highlight and
+there would be no note to show. The note's text is never put into the article
+itself — highlights are anchored by character offsets into the item's text, and
+inserting anything a stored offset does not account for would shift every
+highlight after it.
+
 **Reading-time estimates.** The library and each article header show how long
 an item will take — or how long is left of one you're partway through, counted
 against the furthest point you've reached. The figure is 238 words a minute,
@@ -70,7 +87,8 @@ label rather than a hint pointing at a key that isn't there. All of them are
 bare keys, and all are live only while a toolbar is showing, since that is the
 only moment there is a highlight to act on. Note that `d` deletes the whole
 highlight, note and all — a note has no separate delete of its own; clearing
-the text and saving is how you remove one.
+the text and saving is how you remove one, and the rule under the passage goes
+with it.
 
 **Finding things again.** `/highlights` collects every highlight across every
 item, grouped under the article it came from — most recently highlighted

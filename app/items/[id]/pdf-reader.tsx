@@ -43,7 +43,13 @@ const KEEP_RENDERED_PX = 4000;
 // Anything the reader does themselves calls off a pending jump.
 const ABANDON_JUMP_EVENTS = ["wheel", "touchstart", "keydown"] as const;
 
-export type PdfHighlight = { id: string; startOffset: number; endOffset: number };
+export type PdfHighlight = {
+  id: string;
+  startOffset: number;
+  endOffset: number;
+  /** Whether a note is attached — the boxes get a rule under them if so. */
+  hasNote?: boolean;
+};
 
 type PageSlot = {
   el: HTMLDivElement;
@@ -209,6 +215,7 @@ export function PdfReader({
         const mark = document.createElement("div");
         mark.className = "pdf-highlight";
         mark.dataset.highlightId = highlight.id;
+        if (highlight.hasNote) mark.dataset.hasNote = "";
         mark.style.top = `${rect.top}px`;
         mark.style.left = `${rect.left}px`;
         mark.style.width = `${rect.width}px`;

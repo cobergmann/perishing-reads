@@ -156,11 +156,20 @@ export function Reader({
         mark.dataset.highlightIds = remaining.join(" ");
         if (remaining.length > 0) {
           mark.dataset.highlightId = remaining[0];
+          // The rule under a mark says a tap on it opens a note, so it has to
+          // follow the highlight the tap now acts on — the one just deleted
+          // may have been the annotated one, or the one taking over may be.
+          if (highlightsById[remaining[0]]?.note) {
+            mark.dataset.hasNote = "";
+          } else {
+            mark.removeAttribute("data-has-note");
+          }
           return;
         }
         mark.style.background = "transparent";
         mark.style.cursor = "default";
         mark.removeAttribute("data-highlight-id");
+        mark.removeAttribute("data-has-note");
       });
     },
   });

@@ -21,6 +21,12 @@ export type AnchoredHighlight = {
   id: string;
   startOffset: number;
   endOffset: number;
+  /**
+   * Not drawn here — only its presence is. A highlight carrying a note gets a
+   * thin rule under it, so the reader can tell there is something to open
+   * before they open it. The text itself is read in the popover.
+   */
+  note?: string | null;
 };
 
 type FinalSegment = {
@@ -28,6 +34,7 @@ type FinalSegment = {
   end: number;
   text: string;
   highlightIds?: string[];
+  hasNote?: boolean;
   bold?: boolean;
   italic?: boolean;
   href?: string;
@@ -57,6 +64,7 @@ function buildSegments(
     .filter((h) => h.startOffset < paraEnd && h.endOffset > paraStart)
     .map((h) => ({
       id: h.id,
+      hasNote: Boolean(h.note),
       localStart: clamp(h.startOffset - paraStart, 0, paraText.length),
       localEnd: clamp(h.endOffset - paraStart, 0, paraText.length),
     }))
@@ -106,6 +114,11 @@ function buildSegments(
       end: b,
       text,
       highlightIds: covering.length > 0 ? covering.map((h) => h.id) : undefined,
+      // Only the highlight a tap would act on — the narrowest one. Where a
+      // plain highlight sits inside an annotated one, the nested run is left
+      // unruled: a rule there would promise a note that tapping it does not
+      // open. The outer highlight keeps its rule on the runs it holds alone.
+      hasNote: covering[0]?.hasNote,
       bold,
       italic,
       href: link?.href,
@@ -150,6 +163,7 @@ function renderSegment(seg: FinalSegment, key: number, anchoredHighlightIds: Set
         // highlight after one of them is deleted.
         data-highlight-id={highlightIds[0]}
         data-highlight-ids={highlightIds.join(" ")}
+        data-has-note={seg.hasNote ? "" : undefined}
       >
         {inner}
       </mark>

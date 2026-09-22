@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { SkeletonBlock } from "@/app/components/skeleton";
 import type { HighlightInfo } from "./use-highlight-popover";
+import type { PdfHighlight } from "./pdf-reader";
 import { getPdfUrl } from "./reader-payload";
 import { PdfReader } from "./pdf-reader";
 
@@ -22,7 +23,7 @@ type PdfLoaderProps = {
   userId: string;
   contentLength: number;
   highlightsById: Record<string, HighlightInfo>;
-  highlights: { id: string; startOffset: number; endOffset: number }[];
+  highlights: PdfHighlight[];
   onChanged: () => void;
 };
 

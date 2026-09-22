@@ -14,6 +14,7 @@
   --border-strong: #c9c6ba;
   --highlight-bg: #fdf0b0;
   --highlight-bg-active: #fbe488;
+  --highlight-rule: #bf9d14;
   --success: #3f7d4f;
   --success-bg: #e7f0e5;
   --danger: #b3432c;
@@ -28,6 +29,7 @@
   --color-border-strong: var(--border-strong);
   --color-highlight: var(--highlight-bg);
   --color-highlight-active: var(--highlight-bg-active);
+  --color-highlight-rule: var(--highlight-rule);
   --color-success: var(--success);
   --color-success-bg: var(--success-bg);
   --color-danger: var(--danger);
@@ -46,6 +48,7 @@
     --border-strong: #46423a;
     --highlight-bg: rgba(250, 204, 21, 0.22);
     --highlight-bg-active: rgba(250, 204, 21, 0.38);
+    --highlight-rule: rgba(250, 204, 21, 0.62);
     --success: #7fbf8f;
     --success-bg: rgba(127, 191, 143, 0.14);
     --danger: #e0836a;
@@ -99,6 +102,25 @@ mark.highlight {
 mark.highlight:hover,
 mark.highlight[data-active="true"] {
   background: var(--highlight-bg-active);
+}
+
+/* A highlight with a note on it, in both readers: the same thin rule a
+ * reader would draw under a passage they had more to say about. Deliberately
+ * quieter than the highlight itself — it has to be findable when looked for
+ * and ignorable when not, since the note is read by tapping the passage and
+ * nothing about it belongs on the page mid-sentence.
+ *
+ * A border rather than text-decoration or a marker glyph. Vertical borders on
+ * an inline box don't enter line-height, so nothing reflows when a note is
+ * added or removed; box-decoration-break above already clones it onto each
+ * line of a wrapped highlight; and it is the one treatment that carries over
+ * to the PDF reader unchanged, where a highlight is a painted rectangle with
+ * no text of its own to decorate. Its height comes out of the box (Tailwind's
+ * border-box preflight), so the painted rectangles keep their measured size.
+ */
+mark.highlight[data-has-note],
+.pdf-highlight[data-has-note] {
+  border-bottom: 1.5px solid var(--highlight-rule);
 }
 
 /* A highlight arrived at from the All Highlights page. The scroll alone puts
