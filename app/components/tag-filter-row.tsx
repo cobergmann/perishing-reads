@@ -24,11 +24,14 @@ export function TagFilterRow({
   tags,
   selectedIds,
   params,
+  pathname = "/",
 }: {
   tags: TagOption[];
   selectedIds: string[];
-  /** The library's current search params, carried into every chip's href. */
+  /** The page's current search params, carried into every chip's href. */
   params: SearchParams;
+  /** The page the chips filter — the library, or the highlights register. */
+  pathname?: string;
 }) {
   const [expanded, setExpanded] = useState(false);
 
@@ -45,7 +48,7 @@ export function TagFilterRow({
         return (
           <Link
             key={tag.id}
-            href={toggleTagHref(params, tag.id)}
+            href={toggleTagHref(params, tag.id, pathname)}
             aria-pressed={on}
             className={`border px-2.5 py-1 ${
               on

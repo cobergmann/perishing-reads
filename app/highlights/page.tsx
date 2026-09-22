@@ -3,9 +3,15 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { SkeletonBlock, SkeletonRows } from "@/app/components/skeleton";
 import { requireUserId } from "@/lib/supabase/dal";
-import { stringParam } from "@/lib/search-params";
+import { stringArrayParam, stringParam } from "@/lib/search-params";
 import { BUTTON_PRIMARY, FILTER_FIELD, PageHeading } from "@/app/components/ui";
 import { HighlightCard } from "./highlight-card";
+import { tagsWithHighlightsForUser } from "@/lib/tag-queries";
+import { TAG_PARAM } from "@/lib/tag-filter";
+import {
+  TagFilterFields,
+  TagFilterRow,
+} from "@/app/components/tag-filter-row";
 
 // Paged by article, not by highlight, so a piece is never split across the
 // boundary. MAX_ARTICLES caps what a hand-edited ?articles= can ask for.
@@ -47,23 +53,39 @@ async function HighlightsContent({
   const userId = await requireUserId();
   const sp = await searchParams;
   const itemFilter = stringParam(sp, "item");
+  const tagIds = stringArrayParam(sp, TAG_PARAM);
   const shown = parseShown(sp.articles);
 
   // One row per article, not per highlight, so it's small enough to fetch
   // whole — and it has to be whole, since it fills the filter dropdown.
-  const articles = await prisma.item.findMany({
-    where: { userId, highlights: { some: {} } },
-    select: {
-      id: true,
-      title: true,
-      _count: { select: { highlights: true } },
-      highlights: {
-        select: { createdAt: true },
-        orderBy: { createdAt: "desc" },
-        take: 1,
+  //
+  // The tag row is fetched separately rather than derived from these, since
+  // these are already narrowed by whatever tags are picked and the row has to
+  // go on offering the ones that could be added.
+  const [articles, tags] = await Promise.all([
+    prisma.item.findMany({
+      where: {
+        userId,
+        highlights: { some: {} },
+        // Any one of them, matching the library: two tags picked widens the
+        // register rather than narrowing it.
+        ...(tagIds.length > 0
+          ? { tags: { some: { id: { in: tagIds } } } }
+          : {}),
       },
-    },
-  });
+      select: {
+        id: true,
+        title: true,
+        _count: { select: { highlights: true } },
+        highlights: {
+          select: { createdAt: true },
+          orderBy: { createdAt: "desc" },
+          take: 1,
+        },
+      },
+    }),
+    tagsWithHighlightsForUser(userId),
+  ]);
 
   const totalHighlights = articles.reduce(
     (sum, a) => sum + a._count.highlights,
@@ -107,7 +129,19 @@ async function HighlightsContent({
 
   const hasMore = !itemFilter && byRecency.length > visible.length;
 
-  if (articles.length === 0) {
+  // "Load more" has to carry the tag filter, or the eleventh article onwards
+  // would arrive unfiltered.
+  const moreParams = new URLSearchParams();
+  for (const id of tagIds) moreParams.append(TAG_PARAM, id);
+  moreParams.set(
+    "articles",
+    String(Math.min(shown + ARTICLES_PER_PAGE, MAX_ARTICLES)),
+  );
+
+  // Only when there is genuinely nothing, rather than nothing *matching*:
+  // a filter that emptied the page still has to render its own controls, or
+  // the only way back is the browser's own button.
+  if (articles.length === 0 && tagIds.length === 0) {
     return (
       <p className="text-sm text-muted">
         No highlights yet — they show up here as you{" "}
@@ -147,7 +181,7 @@ async function HighlightsContent({
           >
             Filter
           </button>
-          {itemFilter && (
+          {(itemFilter || tagIds.length > 0) && (
             <Link
               href="/highlights"
               className="text-muted underline underline-offset-2"
@@ -155,12 +189,24 @@ async function HighlightsContent({
               Clear
             </Link>
           )}
+          <TagFilterFields selectedIds={tagIds} />
         </form>
+
+        {tags.length > 0 && (
+          <TagFilterRow
+            tags={tags}
+            selectedIds={tagIds}
+            params={sp}
+            pathname="/highlights"
+          />
+        )}
       </div>
 
       {visible.length === 0 ? (
         <p className="text-sm text-muted">
-          That article has no highlights any more —{" "}
+          {tagIds.length > 0
+            ? "Nothing you’ve highlighted carries those tags — "
+            : "That article has no highlights any more — "}
           <Link href="/highlights" className="underline underline-offset-2">
             show all of them
           </Link>
@@ -204,7 +250,7 @@ async function HighlightsContent({
       {hasMore && (
         // scroll={false}: the new articles appear below where you're stood.
         <Link
-          href={`/highlights?articles=${Math.min(shown + ARTICLES_PER_PAGE, MAX_ARTICLES)}`}
+          href={`/highlights?${moreParams.toString()}`}
           scroll={false}
           className="block border border-border-strong px-3 py-2 text-center text-sm hover:border-foreground"
         >

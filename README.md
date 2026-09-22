@@ -148,6 +148,19 @@ passages were captured in. A dropdown narrows the page to a single article.
 Clicking a quote opens that item, scrolls the passage into view and pulses it
 briefly — in a PDF as well as an article.
 
+The same tag chips as the library sit above it, and this is what tags are
+for: picking one gathers every passage marked across everything carrying it,
+still grouped by article and still in reading order — the shape you want when
+writing up. The count above the chips follows the filter, so it reads as
+"5 highlights across 2 articles" for the tag you picked rather than for the
+whole library.
+
+Only tags that are on something you've actually highlighted are offered here.
+A tag on nothing but unread articles would be a chip leading to an empty
+page, and this page can tell in advance. Tags and the article dropdown
+combine: the dropdown lists the articles inside the tag filter, and pressing
+**Filter** keeps the tags picked.
+
 **Copy**, **Add note**/**Edit note** and **Delete** sit under every highlight
 there, doing the same thing as the reader's toolbar without the trip back into
 the article; the copy carries the article title with it, since a passage pasted
@@ -478,10 +491,15 @@ differs.
 - **Tags can't be renamed, archived or deleted yet** — that's its own change.
   So a tag made by mistake can only be taken off the items carrying it, and
   it stays in the pickers and the filter row afterwards.
-- **`/highlights` can't be filtered by tag yet.** The library can, but the
-  register can't, so gathering every passage marked for one project still
-  means going article by article. That's the next change, and the one the
-  whole feature is for.
+- **A tag filter reaches whole articles, not individual passages.** Filtering
+  `/highlights` by a tag shows every highlight in every article carrying it —
+  including ones you marked long before the tag existed, or for a different
+  reason entirely. Tags belong to articles; highlights inherit them. Usually
+  what you want, and worth knowing when it isn't.
+- **Filtering the library by a tag that no longer exists shows an empty
+  library and says nothing.** The address keeps the id, no chip lights up,
+  and only **Clear** explains it. `/highlights` says so properly; the library
+  doesn't yet.
 - **Tagging is one item at a time.** There's no multi-select, so filing a
   library built up before tags existed means opening each item's menu in
   turn. Deliberate — a selection mode is a lot of interaction for one moment
