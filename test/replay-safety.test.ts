@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { isValidSpan, resolveCreate } from "@/lib/highlight-write";
-import { ReadingSampler, TICK_MS } from "@/lib/reading-sampler";
 
 // What a write has to survive once the same one can arrive more than once:
 // a reply that went missing today, a queue flushed after a spell offline
@@ -85,91 +84,4 @@ test("an id already covering different words is refused, not overwritten", () =>
     spanHolderId: null,
   });
   assert.deepEqual(r, { outcome: "id-conflict" });
-});
-
-// --- reading sessions -------------------------------------------------
-
-/** Reads far enough, for long enough, to clear the sampler's thresholds. */
-function readEnough(sampler: ReadingSampler, untilMs = 10 * 60_000) {
-  for (let t = TICK_MS; t <= untilMs; t += TICK_MS) {
-    sampler.markActivity(t);
-    sampler.tick(t);
-  }
-}
-
-function countingIds() {
-  let n = 0;
-  return () => `id-${++n}`;
-}
-
-test("a sitting handed back is retried under the id it already had", () => {
-  // Before ids, a send whose reply was lost was put back and sent again as a
-  // fresh sitting, filing the same reading twice and making the reader look
-  // faster than they are. The carried id is what lets the server recognise
-  // the second send as the same sitting.
-  const sampler = new ReadingSampler(3000, 0, 0, countingIds());
-  readEnough(sampler);
-
-  const first = sampler.take(60)!;
-  assert.equal(first.id, "id-1");
-  first.putBack();
-
-  readEnough(sampler, 20 * 60_000);
-  const retry = sampler.take(60)!;
-  assert.equal(retry.id, "id-1", "the retry must not look like a new sitting");
-});
-
-test("a retried sitting is never smaller than the send it replaces", () => {
-  // Which is what makes replacing the stored row the right thing to do: the
-  // later send always covers at least the ground the earlier one did.
-  const sampler = new ReadingSampler(3000, 0, 0, countingIds());
-  readEnough(sampler);
-
-  const first = sampler.take(60)!;
-  first.putBack();
-  readEnough(sampler, 15 * 60_000);
-  const retry = sampler.take(80)!;
-
-  assert.equal(retry.id, first.id);
-  assert.ok(retry.sample.activeMs >= first.sample.activeMs);
-  assert.ok(retry.sample.fractionCovered >= first.sample.fractionCovered);
-});
-
-test("sittings that reached the server get ids of their own", () => {
-  const sampler = new ReadingSampler(3000, 0, 0, countingIds());
-  readEnough(sampler);
-  assert.equal(sampler.take(40)!.id, "id-1");
-  readEnough(sampler, 20 * 60_000);
-  assert.equal(sampler.take(80)!.id, "id-2");
-});
-
-test("a put-back that lost its claim does not lend its id to another sitting", () => {
-  // putBack() already no-ops once a later take() has covered the same
-  // ground. The id has to follow that rule, or the next sitting would go out
-  // under an id the server has already stored and be treated as a correction
-  // to it.
-  const sampler = new ReadingSampler(3000, 0, 0, countingIds());
-  readEnough(sampler);
-  const stale = sampler.take(40)!;
-
-  readEnough(sampler, 20 * 60_000);
-  sampler.take(80); // supersedes the one above
-  stale.putBack(); // arrives late, claim already gone
-
-  readEnough(sampler, 30 * 60_000);
-  assert.equal(sampler.take(100)!.id, "id-3");
-});
-
-test("restarting an article does not send the reread under the old id", () => {
-  // The progress that sitting measured has been un-counted, so reusing its
-  // id would have the server treat the reread as a correction to reading
-  // that no longer exists.
-  const sampler = new ReadingSampler(3000, 0, 0, countingIds());
-  readEnough(sampler);
-  sampler.take(60)!.putBack();
-
-  sampler.restart();
-
-  readEnough(sampler, 20 * 60_000);
-  assert.equal(sampler.take(60)!.id, "id-2");
 });

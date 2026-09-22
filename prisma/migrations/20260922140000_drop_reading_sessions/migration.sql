@@ -1,0 +1,11 @@
+-- Reading-time estimates no longer come from watching the reader.
+--
+-- The estimate is now a fixed words-a-minute average applied to every
+-- account (see lib/reading-time.ts), so these observations have nothing left
+-- to feed. Dropped rather than kept dormant: they are a record of how long a
+-- named account spent on a named article, which is worth holding only for a
+-- feature that exists.
+--
+-- "Item"."wordCount", added alongside this table, stays — the new estimate
+-- is computed from it.
+DROP TABLE IF EXISTS "ReadingSession";

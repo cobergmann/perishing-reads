@@ -7,14 +7,9 @@ import {
   READER_STATUS_SLOT_ID,
   READING_PROGRESS_SLOT_ID,
 } from "@/lib/reader-chrome";
-import {
-  FLUSH_INTERVAL_MS,
-  ReadingSampler,
-  TICK_MS,
-} from "@/lib/reading-sampler";
 import { scrollRoot } from "@/lib/scroll-root";
 import { resetProgress } from "./actions";
-import { recordSessionLocally, updateProgressLocally } from "@/lib/local/mutations";
+import { updateProgressLocally } from "@/lib/local/mutations";
 import { currentAccountId } from "@/lib/supabase/client";
 
 const HIDDEN_KEY = "reading-progress-hidden";
@@ -25,11 +20,9 @@ const RESTORE_MAX_WAIT_MS = 1500;
 export function ProgressTracker({
   itemId,
   initialProgress,
-  wordCount,
 }: {
   itemId: string;
   initialProgress: number;
-  wordCount: number;
 }) {
   const [percent, setPercent] = useState(initialProgress);
   const [hidden, setHidden] = useState(false);
@@ -41,10 +34,6 @@ export function ProgressTracker({
   const percentRef = useRef(initialProgress);
   const maxPercentRef = useRef(initialProgress);
   const savedRef = useRef(Math.round(initialProgress));
-  // Lives in a ref rather than as effect state so that resetting progress
-  // can reach it: after a reset the reader is starting the article over, and
-  // the words ahead of them are genuinely unread again.
-  const samplerRef = useRef<ReadingSampler | null>(null);
 
   useEffect(() => {
     // Read on mount only, client-side, to avoid an SSR/client markup mismatch.
@@ -83,60 +72,6 @@ export function ProgressTracker({
 
     function markNavigatingAway() {
       navigatingAway = true;
-    }
-
-    // --- Reading-speed sampling ---------------------------------------
-    // The arithmetic lives in ReadingSampler; this wires the browser events
-    // that tell it when the reader is actually present.
-    const sampler = new ReadingSampler(
-      wordCount,
-      initialProgress,
-      performance.now(),
-    );
-    samplerRef.current = sampler;
-
-    // An article shorter than the viewport reaches 100% before it has been
-    // read, so scroll depth says nothing about its pace and it is left out
-    // of the estimate entirely.
-    //
-    // Asked of the live geometry every time rather than latched once at
-    // startup. The height a long article reports in its first frames is not
-    // reliable — the restore below already gives up after
-    // RESTORE_MAX_WAIT_MS and sometimes measures a page that has not laid
-    // out yet — and a latched `false` from that moment would silently
-    // switch off sampling for the whole visit to an article that scrolls
-    // perfectly well.
-    function isScrollable() {
-      return scroller !== null && scroller.scrollHeight > scroller.clientHeight;
-    }
-
-    function markActivity() {
-      sampler.markActivity(performance.now());
-    }
-
-    function onTick() {
-      if (navigatingAway || !isScrollable()) return;
-      if (document.visibilityState !== "visible") return;
-      sampler.tick(performance.now());
-    }
-
-    function flushSession() {
-      if (!isScrollable()) return;
-      const taken = sampler.take(maxPercentRef.current);
-      if (!taken) return;
-      startTransition(async () => {
-        try {
-          const userId = await currentAccountId();
-          if (!userId) throw new Error("No account on this device.");
-          await recordSessionLocally(userId, { id: taken.id, itemId, ...taken.sample });
-        } catch {
-          // The send did not land — a tab closing mid-flight is the ordinary
-          // way this happens, since the flush on the way out is the one most
-          // likely to be cut off. take() has already cleared the counters, so
-          // without handing the sitting back it would be lost for good.
-          taken.putBack();
-        }
-      });
     }
 
     // Persists the furthest point reached, not the live scroll position — so
@@ -254,54 +189,31 @@ export function ProgressTracker({
 
     function onScroll() {
       if (navigatingAway) return;
-      markActivity();
       measure();
       scheduleSave();
     }
 
     function onVisibilityChange() {
-      if (document.visibilityState === "hidden") {
-        if (saveTimeout) clearTimeout(saveTimeout);
-        persist();
-        flushSession();
-      } else {
-        // Coming back from another tab is not evidence of anything that
-        // happened while away, but it is activity now — without this the
-        // first tick after returning would be judged against a stale
-        // timestamp and skipped.
-        markActivity();
-      }
+      if (document.visibilityState !== "hidden") return;
+      if (saveTimeout) clearTimeout(saveTimeout);
+      persist();
     }
-
-    const tickId = setInterval(onTick, TICK_MS);
-    const flushId = setInterval(flushSession, FLUSH_INTERVAL_MS);
 
     scroller.addEventListener("scroll", onScroll, { passive: true });
     document.addEventListener("visibilitychange", onVisibilityChange);
     document.addEventListener("click", onLinkClick, true);
-    document.addEventListener("keydown", markActivity, { passive: true });
-    document.addEventListener("pointermove", markActivity, { passive: true });
-    document.addEventListener("pointerdown", markActivity, { passive: true });
-    document.addEventListener("touchstart", markActivity, { passive: true });
     window.addEventListener("popstate", markNavigatingAway);
 
     return () => {
       if (restoreRafId) cancelAnimationFrame(restoreRafId);
-      clearInterval(tickId);
-      clearInterval(flushId);
       scroller.removeEventListener("scroll", onScroll);
       document.removeEventListener("visibilitychange", onVisibilityChange);
       document.removeEventListener("click", onLinkClick, true);
-      document.removeEventListener("keydown", markActivity);
-      document.removeEventListener("pointermove", markActivity);
-      document.removeEventListener("pointerdown", markActivity);
-      document.removeEventListener("touchstart", markActivity);
       window.removeEventListener("popstate", markNavigatingAway);
       if (saveTimeout) clearTimeout(saveTimeout);
       persist();
-      flushSession();
     };
-  }, [itemId, initialProgress, wordCount, startTransition]);
+  }, [itemId, initialProgress, startTransition]);
 
   function toggleHidden() {
     setHidden((prev) => {
@@ -318,7 +230,6 @@ export function ProgressTracker({
     maxPercentRef.current = 0;
     percentRef.current = 0;
     savedRef.current = 0;
-    samplerRef.current?.restart();
     setPercent(0);
     scrollRoot()?.scrollTo(0, 0);
     startTransition(async () => {

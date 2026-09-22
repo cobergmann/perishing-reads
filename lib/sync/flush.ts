@@ -1,7 +1,6 @@
 import {
   createHighlight,
   deleteHighlight,
-  recordReadingSession,
   updateHighlightNote,
   updateProgress,
 } from "@/app/items/[id]/actions";
@@ -64,14 +63,6 @@ async function send(write: PendingWrite): Promise<void> {
       return;
     case "item.progress":
       await updateProgress({ itemId: write.itemId, progress: write.progress });
-      return;
-    case "reading.session":
-      await recordReadingSession({
-        id: write.id,
-        itemId: write.itemId,
-        fractionCovered: write.fractionCovered,
-        activeMs: write.activeMs,
-      });
       return;
   }
 }

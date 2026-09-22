@@ -2,8 +2,6 @@
 
 import { prisma } from "@/lib/prisma";
 import { requireUserId } from "@/lib/supabase/dal";
-import { getReadingSpeed } from "@/lib/reading-stats";
-import type { ReadingSpeed } from "@/lib/reading-speed";
 import { createPdfReadUrl } from "@/lib/storage";
 import type { LocalHighlight, LocalItem } from "@/lib/local/db";
 
@@ -21,7 +19,6 @@ import type { LocalHighlight, LocalItem } from "@/lib/local/db";
 export type ReaderPayload = {
   item: LocalItem;
   highlights: LocalHighlight[];
-  speed: ReadingSpeed;
 };
 
 /**
@@ -47,8 +44,6 @@ export async function getReaderPayload(
   });
 
   if (!item) return null;
-
-  const speed = await getReadingSpeed(userId);
 
   return {
     item: {
@@ -80,7 +75,6 @@ export async function getReaderPayload(
       // without a revived-object step on the way out.
       createdAt: h.createdAt.getTime(),
     })),
-    speed,
   };
 }
 

@@ -20,14 +20,7 @@ export type PendingWrite =
       note: string | null;
     }
   | { kind: "highlight.delete"; itemId: string; highlightId: string }
-  | { kind: "item.progress"; itemId: string; progress: number }
-  | {
-      kind: "reading.session";
-      id: string;
-      itemId: string;
-      fractionCovered: number;
-      activeMs: number;
-    };
+  | { kind: "item.progress"; itemId: string; progress: number };
 
 /**
  * The key under which a write supersedes an earlier one, or null if it
@@ -39,8 +32,8 @@ export type PendingWrite =
  * progress writes to replay in order to land on the number the last one
  * already carries.
  *
- * A highlight made, deleted, or a sitting recorded is a thing that happened.
- * Those accumulate: collapsing them would lose them.
+ * A highlight made or deleted is a thing that happened. Those accumulate:
+ * collapsing them would lose them.
  */
 export function dedupeKeyFor(write: PendingWrite): string | undefined {
   switch (write.kind) {
