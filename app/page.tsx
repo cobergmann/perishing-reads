@@ -183,6 +183,13 @@ async function LibraryContent({
                   href={withParams(sp, {
                     [FINISHED_PARAM]: finishedOpen ? null : "1",
                   })}
+                  // The shelf is an expander, not a destination: everything
+                  // above this link is unchanged by opening it, so the reader
+                  // should be looking at the same thing afterwards. Left to
+                  // itself Next scrolls to the top of the page whenever the
+                  // page element is out of view — which, by the time this
+                  // link has been scrolled down to, it always is.
+                  scroll={false}
                   className="text-muted underline underline-offset-2"
                 >
                   {finishedOpen
