@@ -4,6 +4,7 @@ import { OfflineLink } from "./offline-link";
 import { useCallback, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { SignOutForm } from "./sign-out-form";
+import { SyncStatus } from "./sync-status";
 import { useDismissable } from "@/lib/use-dismissable";
 import {
   READER_STATUS_SLOT_ID,
@@ -57,6 +58,11 @@ export function HeaderShell({ children }: { children: React.ReactNode }) {
           <div id={READING_PROGRESS_SLOT_ID} className="h-[3px]" />
         </>
       )}
+      {/* Hangs off the bottom edge of the header instead of occupying a row
+          of its own, so a device that is offline or owes the server
+          something says so without the page below moving. This is the
+          `relative` it positions against. */}
+      <SyncStatus />
     </header>
   );
 }
