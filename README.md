@@ -59,20 +59,68 @@ when you click away from it is the wrong place to leave unsaved work. The
 list of tags deliberately doesn't re-sort while the menu is open, so the next
 one you want doesn't move out from under the cursor.
 
+**The library's three shelves.** The list isn't one list. **Reading now**
+comes first — anything started and not finished, most recently read at the
+top — then **Ready to read** below it, which is everything untouched and
+therefore everything that can be picked up tonight. Finished items don't sit
+between them: they collect behind **Show finished**, which says how many
+there are and opens them in place. A library that is mostly read shouldn't be
+mostly scrolling past what's read, and the shelf is still one click away when
+what you want is the thing from last month.
+
+Progress is what decides the shelf, so nothing has to be filed by hand:
+reading something moves it up, finishing it moves it out of the way, and
+**Reset progress** in its ⋯ menu puts it back among the unread.
+
+**Sorting.** One dropdown, three orders:
+
+- **Recently read** (the default) — where was I. Anything never opened has no
+  read date, so under this order the unread shelf falls back to newest-first,
+  which is what you want there anyway.
+- **Recently added** — what did I just put in here.
+- **Shortest first** — what can I finish in fifteen minutes, answered against
+  the reading-time estimate the rows already show. An item with no countable
+  text, like a scanned PDF, sorts last rather than first: no words is the
+  absence of an estimate, not a one-second read.
+
+The sort orders every shelf at once and lives in the address as `?sort=…`,
+so a library ordered the way you like it is a link you can keep.
+
+**Where the controls sit.** Sorting and filtering answer different questions
+— *in what order* and *which articles* — so they aren't in the same place.
+The author dropdown and the tag chips sit together under one **Filter**
+label, because they do the same job; the sort sits below them, on the line
+directly above the list it orders, with a count of what matches on the left.
+When finished items are collapsed that count says so — "7 articles · 2
+finished" — since the number would otherwise disagree with the rows on
+screen for no visible reason.
+
+Every one of these applies the moment you change it. There's no **Filter**
+button to press — the tag chips never had one, and a row where half the
+controls apply themselves and half wait for a button is a row where the
+button gets pressed out of doubt.
+
+There's no title search and no source filter. Both were there and both went:
+searching a library you already know the contents of means remembering the
+exact words of a title, and the source of something — Substack, PDF, a blog —
+is rarely why you're looking for it. Tags say why you were reading it, which
+is the question that actually gets asked.
+
 **Filtering by tag.** The library's filter row carries the same chips, and
-one click narrows to that tag — no **Filter** press, since a chip is meant to
-be cheaper than the dropdowns beside it. Eight are shown, most recently used
-first, with **Show all** for the rest.
+one click narrows to that tag. Eight are shown, most recently used first,
+with **Show all** for the rest.
 
 Picking two tags *widens* the list: anything carrying either one is shown.
 That's the reading that matches what a tag is for — "everything for
 opportunity B or C" is a question people have, "everything that is both" is
-not. Search, source and author go on narrowing as they always did, so tags
-are the one filter that adds rather than subtracts.
+not. The author dropdown goes on narrowing as it always did, so tags are the
+one filter that adds rather than subtracts.
 
 Tags live in the address as `?tag=…`, by id rather than by name, so renaming
-one doesn't break a link you kept. Whatever is picked survives pressing
-**Filter**, and **Clear** clears tags along with everything else.
+one doesn't break a link you kept. What's picked rides along when you change
+the sort or the author, and **Clear filters** drops the tags and the author
+together — leaving the sort alone, since how you want the library ordered
+isn't part of what you were filtering for.
 
 If a filter is narrowed by a tag that isn't on offer — one you archived while
 the filter was open — the chip is shown anyway, marked *archived*, so what
@@ -219,6 +267,10 @@ made without a network is saved on the device and queued, appears
 immediately, and goes to the server when there is a connection again — a
 notice below the header says how many are waiting, and says nothing when
 none are.
+
+A queued change of progress carries the moment it was made, not the moment
+it was sent, so an hour read on a plane still sorts under **Recently read**
+as having happened then rather than whenever the queue drained on landing.
 
 Every write takes that same route, connection or not, so with one the queue
 is somewhere a write passes through rather than somewhere it waits: queueing
@@ -518,6 +570,10 @@ differs.
 - **Kindle e-books** can't be pulled in for in-app reading (DRM). Importing
   Kindle highlights from `My Clippings.txt` is a natural future addition, not
   built yet.
+- **There's no way to search the library by title.** The search box was
+  removed along with the source filter: tags, the author dropdown and the
+  three shelves are what's left to narrow by. For a long back catalogue that
+  isn't tagged yet, finding one specific article means scrolling.
 - **Tag management lives on the account page for now.** It sits under your
   profile because there isn't yet a better home for it; a settings area of
   its own is the eventual answer, not this.

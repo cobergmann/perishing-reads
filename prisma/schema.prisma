@@ -58,6 +58,17 @@ model Item {
   // layer, which is also the right answer: nothing to estimate.
   wordCount Int @default(0)
 
+  // When progress on this item last moved — what "recently read" orders the
+  // library by, and what puts the item the reader is in the middle of at the
+  // top of the reading shelf. Null until something is read: an item nobody
+  // has opened has no read date, and saying so is what lets the ordering put
+  // it after everything that does rather than before it.
+  //
+  // Set from the reader's own clock rather than the server's, so a stretch of
+  // reading done offline keeps the moment it happened instead of arriving
+  // stamped with whenever the queue drained.
+  lastReadAt DateTime?
+
   @@index([userId])
 }
 

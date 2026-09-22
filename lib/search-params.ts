@@ -27,3 +27,38 @@ export function stringArrayParam(
   const all = typeof value === "string" ? [value] : Array.isArray(value) ? value : [];
   return [...new Set(all.filter((v) => v !== ""))];
 }
+
+/**
+ * The same address with some keys replaced — what every control that
+ * navigates rather than submits is pointed at.
+ *
+ * Keys not named in `changes` are carried across untouched, including ones
+ * this code knows nothing about, so changing the sort never quietly drops
+ * the tags someone picked. A null drops the key instead, which is how a
+ * filter is cleared, and a value of `""` is dropped for the same reason:
+ * `?author=` is a key with nothing behind it rather than a filter on the
+ * empty string.
+ */
+export function withParams(
+  params: SearchParams,
+  changes: Record<string, string | string[] | null>,
+  pathname = "/",
+): string {
+  const next = new URLSearchParams();
+
+  for (const [key, value] of Object.entries(params)) {
+    if (key in changes) continue;
+    for (const one of values(value)) next.append(key, one);
+  }
+  for (const [key, value] of Object.entries(changes)) {
+    for (const one of values(value)) next.append(key, one);
+  }
+
+  const query = next.toString();
+  return query ? `${pathname}?${query}` : pathname;
+}
+
+function values(value: string | string[] | null | undefined): string[] {
+  const all = typeof value === "string" ? [value] : Array.isArray(value) ? value : [];
+  return all.filter((one) => one !== "");
+}

@@ -1,21 +1,23 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
-import type { SourceType } from "@prisma/client";
-import { ItemActionsMenu } from "@/app/components/item-actions-menu";
-import { DownloadedBadge } from "@/app/components/downloaded-badge";
 import { SkeletonBlock, SkeletonRows } from "@/app/components/skeleton";
 import { requireUserId } from "@/lib/supabase/dal";
-import { SOURCE_LABELS, SOURCE_VALUES } from "@/lib/sources";
-import { stringArrayParam, stringParam } from "@/lib/search-params";
-import { BUTTON_PRIMARY, FILTER_FIELD, PageHeading } from "@/app/components/ui";
-import { readingTimeLabel } from "@/lib/reading-time";
+import { stringArrayParam, stringParam, withParams } from "@/lib/search-params";
+import { PageHeading } from "@/app/components/ui";
 import { liveTagsForUser, tagFilterOptions } from "@/lib/tag-queries";
 import { TAG_PARAM } from "@/lib/tag-filter";
+import { TagFilterRow } from "@/app/components/tag-filter-row";
+import { AuthorFilter, SortControl } from "@/app/components/library-controls";
+import { LibraryRow, type LibraryItem } from "@/app/components/library-row";
 import {
-  TagFilterFields,
-  TagFilterRow,
-} from "@/app/components/tag-filter-row";
+  FINISHED_PARAM,
+  SORT_PARAM,
+  orderLibrary,
+  parseSort,
+  splitShelves,
+} from "@/lib/library-view";
+import type { TagOption } from "@/lib/tags";
 
 // The heading and the Add link know nothing about the user, so they render
 // into the static shell. Reading searchParams or hitting the database up here
@@ -53,18 +55,16 @@ async function LibraryContent({
 }) {
   const userId = await requireUserId();
   const sp = await searchParams;
-  const q = stringParam(sp, "q").trim();
-  const source = stringParam(sp, "source");
+  const sort = parseSort(stringParam(sp, SORT_PARAM));
   const author = stringParam(sp, "author");
   const tagIds = stringArrayParam(sp, TAG_PARAM);
+  const finishedOpen = stringParam(sp, FINISHED_PARAM) === "1";
 
   const [items, authors, tags] = await Promise.all([
     prisma.item.findMany({
       where: {
         AND: [
           { userId },
-          q ? { title: { contains: q, mode: "insensitive" } } : {},
-          source ? { source: source as SourceType } : {},
           author ? { authors: { some: { name: author } } } : {},
           tagIds.length > 0 ? { tags: { some: { id: { in: tagIds } } } } : {},
         ],
@@ -74,6 +74,10 @@ async function LibraryContent({
         tags: { orderBy: { name: "asc" } },
         _count: { select: { highlights: true } },
       },
+      // The order the page actually shows is decided in lib/library-view.ts,
+      // which also has to split the rows across shelves. This is here so the
+      // rows arrive in a fixed order rather than the database's own, which is
+      // what the sort's tiebreak then agrees with.
       orderBy: { createdAt: "desc" },
     }),
     prisma.author.findMany({
@@ -89,67 +93,39 @@ async function LibraryContent({
   // nothing on screen saying why.
   const tagFilter = await tagFilterOptions(userId, tagIds, tags);
 
-  const hasFilters = q || source || author || tagIds.length > 0;
+  const shelves = splitShelves(orderLibrary(items, sort));
+  const hasFilters = Boolean(author) || tagIds.length > 0;
 
   return (
     <div className="space-y-8">
+      {/* Everything that narrows the library, under one label and nothing
+          else: the author dropdown and the tag chips answer the same
+          question, and the sort — which answers a different one — is further
+          down, on the list it orders. */}
       <div className="space-y-3 border-b border-border pb-6 text-sm">
-        <form
-          method="get"
-          className="flex flex-wrap items-center gap-3"
-        >
-          <input
-            type="text"
-            name="q"
-            defaultValue={q}
-            placeholder="Search titles…"
-            className={`min-w-[10rem] ${FILTER_FIELD}`}
-          />
-          <select
-            name="source"
-            defaultValue={source}
-            className={`min-w-[8rem] ${FILTER_FIELD}`}
-          >
-            <option value="">All sources</option>
-            {SOURCE_VALUES.map((s) => (
-              <option key={s} value={s}>
-                {SOURCE_LABELS[s]}
-              </option>
-            ))}
-          </select>
-          <select
-            name="author"
-            defaultValue={author}
-            className={`min-w-[8rem] ${FILTER_FIELD}`}
-          >
-            <option value="">All authors</option>
-            {authors.map((a) => (
-              <option key={a.id} value={a.name}>
-                {a.name}
-              </option>
-            ))}
-          </select>
-          <button
-            type="submit"
-            className={`px-3 py-1.5 ${BUTTON_PRIMARY}`}
-          >
-            Filter
-          </button>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <span className="text-muted">Filter</span>
+
+          <AuthorFilter params={sp} author={author} authors={authors} />
+
+          {tagFilter.options.length > 0 && (
+            <TagFilterRow
+              tags={tagFilter.options}
+              selectedIds={tagIds}
+              params={sp}
+              label={null}
+            />
+          )}
+
           {hasFilters && (
-            <Link href="/" className="text-muted underline underline-offset-2">
-              Clear
+            <Link
+              href={withParams(sp, { author: null, [TAG_PARAM]: null })}
+              className="text-muted underline underline-offset-2"
+            >
+              Clear filters
             </Link>
           )}
-          <TagFilterFields selectedIds={tagIds} />
-        </form>
-
-        {tagFilter.options.length > 0 && (
-          <TagFilterRow
-            tags={tagFilter.options}
-            selectedIds={tagIds}
-            params={sp}
-          />
-        )}
+        </div>
 
         {tagFilter.unknown > 0 && (
           <p className="text-muted">
@@ -180,86 +156,118 @@ async function LibraryContent({
           )}
         </p>
       ) : (
-        <ul className="divide-y divide-border">
-          {items.map((item) => {
-            const timeLabel = readingTimeLabel({
-              wordCount: item.wordCount,
-              progress: item.progress,
-            });
-            return (
-              <li key={item.id} className="py-5">
-                <div className="flex items-start justify-between gap-3">
+        <div className="space-y-6">
+          {/* What the filter did, and how the library is ordered — one line,
+              sitting on the list rather than among the controls that narrow
+              it. The count is of everything that matches, which is not
+              always what is on screen, so it says how many of them are put
+              away behind the finished shelf. */}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+            <span className="text-muted">
+              {items.length === 1 ? "1 article" : `${items.length} articles`}
+              {!finishedOpen &&
+                shelves.finished.length > 0 &&
+                ` · ${shelves.finished.length} finished`}
+            </span>
+
+            <SortControl params={sp} sort={sort} />
+          </div>
+
+          <div className="space-y-10">
+            {/* Reading now comes first and is never collapsed: it is the
+                shortest shelf and the only one with a question attached to it.
+                Everything else on the page is something to start; this is the
+                thing already started. */}
+            <Shelf
+              title="Reading now"
+              hint="Pick up where you left off."
+              items={shelves.reading}
+              tags={tags}
+            />
+
+            {/* Below what is being read, not above it: these are the things
+                ready to be picked up, and reading them as "next" only works if
+                "now" is on screen first. */}
+            <Shelf title="Ready to read" items={shelves.ready} tags={tags} />
+
+            {/* Finished is behind a click rather than simply last. A library
+                that is mostly read is mostly scrolling past what is read, and
+                the shelf is still one link away when what's wanted is the thing
+                from last month rather than the thing for tonight. */}
+            {shelves.finished.length > 0 && (
+              <div className="space-y-4">
+                <p className="text-sm">
                   <Link
-                    href={`/items/${item.id}`}
-                    className="group block min-w-0 flex-1"
+                    href={withParams(sp, {
+                      [FINISHED_PARAM]: finishedOpen ? null : "1",
+                    })}
+                    // The shelf is an expander, not a destination: everything
+                    // above this link is unchanged by opening it, so the reader
+                    // should be looking at the same thing afterwards. Left to
+                    // itself Next scrolls to the top of the page whenever the
+                    // page element is out of view — which, by the time this
+                    // link has been scrolled down to, it always is.
+                    scroll={false}
+                    className="text-muted underline underline-offset-2"
                   >
-                    <h2 className="font-reading text-lg group-hover:underline">
-                      {item.title}
-                    </h2>
-                    {item.progress > 0 && item.progress < 100 && (
-                      <div className="mt-2 h-1 w-full bg-border">
-                        <div
-                          className="h-full bg-foreground"
-                          style={{ width: `${item.progress}%` }}
-                        />
-                      </div>
-                    )}
-                    <p className="mt-1 text-sm text-muted">
-                      {item.authors.length > 0
-                        ? item.authors.map((a) => a.name).join(", ") + " · "
-                        : ""}
-                      {SOURCE_LABELS[item.source]}
-                      {" · "}
-                      {item._count.highlights}{" "}
-                      {item._count.highlights === 1
-                        ? "highlight"
-                        : "highlights"}
-                      {timeLabel && ` · ${timeLabel}`}
-                    </p>
-                    {/* Shown on every row, filtered or not: a tag is only
-                        ever noticed to be wrong or missing while scanning
-                        the list, which is the one moment anyone would fix
-                        it. Alphabetical here rather than by recency — this
-                        is a fixed label on one item, not a list to pick
-                        from. */}
-                    {item.tags.length > 0 && (
-                      <p className="mt-2 flex flex-wrap gap-1.5">
-                        {item.tags.map((tag) => (
-                          <span
-                            key={tag.id}
-                            className="border border-border px-1.5 py-0.5 text-xs text-muted"
-                          >
-                            {tag.name}
-                          </span>
-                        ))}
-                      </p>
-                    )}
+                    {finishedOpen
+                      ? "Hide finished"
+                      : `Show finished (${shelves.finished.length})`}
                   </Link>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <DownloadedBadge itemId={item.id} />
-                    {item.progress >= 100 ? (
-                      <span className="border border-success bg-success-bg px-2 py-0.5 text-xs font-medium whitespace-nowrap text-success">
-                        ✓ Completed
-                      </span>
-                    ) : item.progress > 0 ? (
-                      <span className="text-xs whitespace-nowrap text-muted">
-                        {item.progress}% read
-                      </span>
-                    ) : null}
-                    <ItemActionsMenu
-                      itemId={item.id}
-                      title={item.title}
-                      progress={item.progress}
-                      tags={tags}
-                      itemTags={item.tags}
-                    />
-                  </div>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+                </p>
+
+                {finishedOpen && (
+                  <Shelf title="Finished" items={shelves.finished} tags={tags} />
+                )}
+              </div>
+            )}
+
+            {shelves.reading.length === 0 && shelves.ready.length === 0 && (
+              <p className="text-sm text-muted">
+                Nothing waiting — everything here has been read.
+              </p>
+            )}
+          </div>
+        </div>
       )}
     </div>
+  );
+}
+
+/**
+ * One shelf of the library, headed and counted.
+ *
+ * Renders nothing when empty. An empty shelf says only that the reader has
+ * nothing in that state, which the absence of the heading already says —
+ * and three standing headings above one item would bury it.
+ */
+function Shelf({
+  title,
+  hint,
+  items,
+  tags,
+}: {
+  title: string;
+  /** A line under the heading, for a shelf whose point isn't self-evident. */
+  hint?: string;
+  items: LibraryItem[];
+  tags: TagOption[];
+}) {
+  if (items.length === 0) return null;
+
+  return (
+    <section>
+      <div className="flex items-baseline gap-2 border-b border-border pb-2">
+        <h2 className="text-sm font-medium tracking-wide uppercase">{title}</h2>
+        <span className="text-sm text-muted">{items.length}</span>
+        {hint && <span className="ml-auto text-xs text-muted">{hint}</span>}
+      </div>
+
+      <ul className="divide-y divide-border">
+        {items.map((item) => (
+          <LibraryRow key={item.id} item={item} tags={tags} />
+        ))}
+      </ul>
+    </section>
   );
 }

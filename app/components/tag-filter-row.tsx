@@ -25,6 +25,7 @@ export function TagFilterRow({
   selectedIds,
   params,
   pathname = "/",
+  label = "Tags",
 }: {
   tags: TagOption[];
   selectedIds: string[];
@@ -32,6 +33,13 @@ export function TagFilterRow({
   params: SearchParams;
   /** The page the chips filter — the library, or the highlights register. */
   pathname?: string;
+  /**
+   * What the row is called, or null where something else already says it.
+   * The library sits the chips inside a group headed **Filter**, next to the
+   * author dropdown; a second label there would name one half of a group
+   * whose two halves do the same job.
+   */
+  label?: string | null;
 }) {
   const [expanded, setExpanded] = useState(false);
 
@@ -41,7 +49,7 @@ export function TagFilterRow({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <span className="text-muted">Tags</span>
+      {label && <span className="text-muted">{label}</span>}
 
       {visible.map((tag) => {
         const on = selected.has(tag.id);
