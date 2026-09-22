@@ -61,7 +61,11 @@ async function LibraryContent({
           author ? { authors: { some: { name: author } } } : {},
         ],
       },
-      include: { authors: true, _count: { select: { highlights: true } } },
+      include: {
+        authors: true,
+        tags: { orderBy: { name: "asc" } },
+        _count: { select: { highlights: true } },
+      },
       orderBy: { createdAt: "desc" },
     }),
     prisma.author.findMany({
@@ -173,6 +177,24 @@ async function LibraryContent({
                         : "highlights"}
                       {timeLabel && ` · ${timeLabel}`}
                     </p>
+                    {/* Shown on every row, filtered or not: a tag is only
+                        ever noticed to be wrong or missing while scanning
+                        the list, which is the one moment anyone would fix
+                        it. Alphabetical here rather than by recency — this
+                        is a fixed label on one item, not a list to pick
+                        from. */}
+                    {item.tags.length > 0 && (
+                      <p className="mt-2 flex flex-wrap gap-1.5">
+                        {item.tags.map((tag) => (
+                          <span
+                            key={tag.id}
+                            className="border border-border px-1.5 py-0.5 text-xs text-muted"
+                          >
+                            {tag.name}
+                          </span>
+                        ))}
+                      </p>
+                    )}
                   </Link>
                   <div className="flex shrink-0 items-center gap-2">
                     <DownloadedBadge itemId={item.id} />

@@ -41,6 +41,7 @@ model Item {
   formatting Json?
   createdAt  DateTime    @default(now())
   highlights Highlight[]
+  tags       Tag[]
   progress   Int         @default(0)
 
   // Set only for PDF items: the object key in the Supabase Storage bucket
@@ -79,3 +80,35 @@ model Highlight {
   @@index([itemId])
 }
 
+// A reader's own label for why they are reading something.
+//
+// Scoped to one user, unlike `Author`, which is global and unique on `name`.
+// An author is a shared fact about a document — two readers who add the same
+// essay are talking about the same person. A tag is not: "Robotics" is one
+// reader's reason for reading, and has nothing to do with anyone else's tag
+// of the same name.
+model Tag {
+  id     String @id @default(cuid())
+  userId String
+  name   String
+
+  // What uniqueness is decided on, so "Robotics" typed today and "robotics"
+  // typed next week are one tag rather than two. `name` keeps the spelling
+  // first entered and is what the UI shows; this is only ever matched against.
+  // The same shape as Profile.usernameLower, for the same reason.
+  nameLower String
+
+  createdAt DateTime @default(now())
+
+  // Set when the reader is finished with this tag. An archived tag keeps its
+  // items and drops out of the pickers and the filter row, which is how a
+  // finished project stops taking up space without anything being deleted.
+  // Nothing sets this yet — managing tags is a later change.
+  archivedAt DateTime?
+
+  items Item[]
+
+  // Also the index for listing one reader's tags: a composite unique is a
+  // real index, and `userId` leads it.
+  @@unique([userId, nameLower])
+}

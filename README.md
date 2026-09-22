@@ -23,6 +23,30 @@ Every item needs an author before it can be saved; if there genuinely isn't
 one, tick **Unknown** rather than inventing something. Title, author, and
 source type are all editable on the review screen before saving.
 
+**Tags.** The review screen also offers your own tags — a row of chips you
+tap, with a field for a name no tag exists for yet. Tags say *why* you are
+reading something, which is the one thing the library cannot work out for
+itself: author and source describe the document, and two papers by the same
+author can be leisure reading and evidence for a memo.
+
+A tag is a label, not a folder. An item can carry several or none, and
+nothing is ever hidden because of one.
+
+Tag names are matched with case and spacing ignored, so "Robotics" typed
+today and "robotics" typed next week are one tag rather than two — the
+spelling you first used is the one shown. Typing the name of a tag you
+already have selects it instead of making a second.
+
+The row shows eight tags, the ones you used most recently first, and then
+any you have made but not yet used — those would otherwise sink out of sight
+the moment you created them, which is exactly when you want them. **Show
+all** opens the rest. Anything you have already picked stays on screen when
+the row is collapsed, so what is about to be saved can always be checked.
+
+Every library row shows the tags its item carries. That is deliberate rather
+than decorative: a missing or wrong tag is only ever noticed while scanning
+the list, which is the one moment anybody would fix it.
+
 **Reading and highlighting.** An article renders from this device's own copy
 of it first and the server's second, so reopening something you have read
 before appears without waiting on a round trip. Release a selection and the
@@ -424,8 +448,14 @@ differs.
 - **Kindle e-books** can't be pulled in for in-app reading (DRM). Importing
   Kindle highlights from `My Clippings.txt` is a natural future addition, not
   built yet.
-- **No tags or collections** — intentionally out of scope until real usage
-  shows they're needed.
+- **Tags can only be put on something as it's added.** There's no way yet to
+  tag an item already in the library, to filter by tag, or to rename, archive
+  or delete a tag — each of those is its own change. Until the first of them
+  lands, a library built up before tags existed stays untagged.
+- **A tag made on the review screen and then abandoned is not created.** New
+  names are written with the item, so backing out of the review screen leaves
+  nothing behind — but it also means a tag you typed there is gone if you
+  don't save.
 
 ## Stack
 

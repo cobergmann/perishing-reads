@@ -14,6 +14,7 @@ import { requireUserId } from "@/lib/supabase/dal";
 import { countWords } from "@/lib/word-count";
 import { MAX_PDF_BYTES, PDF_TOO_LARGE_MESSAGE } from "@/lib/limits";
 import { createPdfUploadTarget, deletePdfObject, isOwnedPath } from "@/lib/storage";
+import { dedupeTagNames, normalizeTagName, validateTagName } from "@/lib/tags";
 
 export type ExtractInput =
   | { method: "url"; url: string }
@@ -79,6 +80,8 @@ export async function saveItem(data: {
   formatting?: Formatting;
   storagePath?: string | null;
   pageCount?: number | null;
+  tagIds?: string[];
+  newTagNames?: string[];
 }) {
   const userId = await requireUserId();
   const title = data.title.trim();
@@ -102,6 +105,8 @@ export async function saveItem(data: {
   const authorNames = [...new Set(data.authorNames.map((n) => n.trim()).filter(Boolean))];
   if (authorNames.length === 0) throw new Error("At least one author is required.");
 
+  const tagIds = await resolveTags(userId, data.tagIds ?? [], data.newTagNames ?? []);
+
   const item = await prisma.item.create({
     data: {
       userId,
@@ -119,9 +124,62 @@ export async function saveItem(data: {
           create: { name },
         })),
       },
+      tags: { connect: tagIds.map((id) => ({ id })) },
     },
   });
 
   revalidatePath("/");
   redirect(`/items/${item.id}`);
+}
+
+/**
+ * Turns what the picker sends — ids of tags that exist, names of tags that do
+ * not — into the ids to connect the new item to.
+ *
+ * Ids arrive from the browser, so they are re-read scoped to the caller
+ * rather than trusted: without that, a crafted id would attach someone else's
+ * tag to this item and put this item into their filtered library. Unknown ids
+ * are dropped rather than raising, since the only way to hold one is to have
+ * had a tag archived or deleted under you mid-screen, and losing the item
+ * over that would be the wrong trade.
+ *
+ * A name that turns out to already exist resolves to that tag. The picker
+ * checks this too, but it checks against the list it was handed, which is a
+ * render old — a second device, or a second tab, is enough to make it wrong,
+ * and the unique index would then reject the whole save.
+ */
+async function resolveTags(
+  userId: string,
+  tagIds: string[],
+  newTagNames: string[],
+): Promise<string[]> {
+  const existing =
+    tagIds.length > 0
+      ? await prisma.tag.findMany({
+          where: { userId, id: { in: [...new Set(tagIds)] } },
+          select: { id: true },
+        })
+      : [];
+
+  const names = dedupeTagNames(newTagNames);
+  for (const name of names) {
+    const problem = validateTagName(name);
+    if (problem) throw new Error(problem);
+  }
+
+  const created = await Promise.all(
+    names.map((name) =>
+      prisma.tag.upsert({
+        where: { userId_nameLower: { userId, nameLower: normalizeTagName(name) } },
+        // An existing tag keeps the spelling it was created with. The reader
+        // typing "robotics" over a tag they made as "Robotics" meant to reach
+        // for it, not to rename it — renaming belongs in tag management.
+        update: {},
+        create: { userId, name, nameLower: normalizeTagName(name) },
+        select: { id: true },
+      }),
+    ),
+  );
+
+  return [...new Set([...existing, ...created].map((tag) => tag.id))];
 }

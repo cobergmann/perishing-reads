@@ -26,6 +26,12 @@ import {
   extractPdfText,
   openPdfFromData,
 } from "@/lib/pdf-client";
+import {
+  EMPTY_TAG_SELECTION,
+  TagPicker,
+  type TagSelection,
+} from "@/app/components/tag-picker";
+import type { TagOption } from "@/lib/tags";
 
 type Method = "url" | "pdf" | "text";
 
@@ -55,7 +61,7 @@ function guessSource(method: Method, url: string): SourceType {
 
 type PdfUpload = { storagePath: string; pageCount: number; hasText: boolean };
 
-export function AddForm() {
+export function AddForm({ tags }: { tags: TagOption[] }) {
   const [method, setMethod] = useState<Method>("url");
   const [url, setUrl] = useState("");
   const [text, setText] = useState("");
@@ -79,6 +85,12 @@ export function AddForm() {
     formatting?: Formatting;
     pdf?: PdfUpload;
   } | null>(null);
+
+  // Kept outside `review` because that object is rebuilt wholesale by each
+  // extraction, and tags chosen for a piece should survive going Back to fix
+  // the URL and coming forward again.
+  const [tagSelection, setTagSelection] =
+    useState<TagSelection>(EMPTY_TAG_SELECTION);
 
   // A PDF never reaches a Server Action as bytes. It's parsed here in the
   // browser (pdf.js is the only thing that can render it anyway, and having
@@ -200,6 +212,8 @@ export function AddForm() {
           formatting: review.formatting,
           storagePath: review.pdf?.storagePath ?? null,
           pageCount: review.pdf?.pageCount ?? null,
+          tagIds: tagSelection.tagIds,
+          newTagNames: tagSelection.newTagNames,
         });
       } catch (e) {
         unstable_rethrow(e);
@@ -313,6 +327,12 @@ export function AddForm() {
             </select>
           </label>
 
+          <TagPicker
+            tags={tags}
+            value={tagSelection}
+            onChange={setTagSelection}
+            disabled={saving}
+          />
         </div>
 
         {error && <p className="text-sm text-danger">{error}</p>}
