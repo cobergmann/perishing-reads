@@ -10,6 +10,7 @@ import { SOURCE_LABELS, SOURCE_VALUES } from "@/lib/sources";
 import { stringParam } from "@/lib/search-params";
 import { BUTTON_PRIMARY, FILTER_FIELD, PageHeading } from "@/app/components/ui";
 import { readingTimeLabel } from "@/lib/reading-time";
+import { liveTagsForUser } from "@/lib/tag-queries";
 
 // The heading and the Add link know nothing about the user, so they render
 // into the static shell. Reading searchParams or hitting the database up here
@@ -51,7 +52,7 @@ async function LibraryContent({
   const source = stringParam(sp, "source");
   const author = stringParam(sp, "author");
 
-  const [items, authors] = await Promise.all([
+  const [items, authors, tags] = await Promise.all([
     prisma.item.findMany({
       where: {
         AND: [
@@ -72,6 +73,7 @@ async function LibraryContent({
       where: { items: { some: { userId } } },
       orderBy: { name: "asc" },
     }),
+    liveTagsForUser(userId),
   ]);
 
   const hasFilters = q || source || author;
@@ -211,6 +213,8 @@ async function LibraryContent({
                       itemId={item.id}
                       title={item.title}
                       progress={item.progress}
+                      tags={tags}
+                      itemTags={item.tags}
                     />
                   </div>
                 </div>

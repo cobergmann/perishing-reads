@@ -7,26 +7,45 @@ import { resetProgress } from "@/app/items/[id]/actions";
 import { useDismissable } from "@/lib/use-dismissable";
 import { BUTTON_DANGER, BUTTON_SECONDARY } from "./ui";
 import { DownloadControl } from "./download-control";
+import { ItemTagEditor, type ItemTag } from "./item-tag-editor";
+import type { TagOption } from "@/lib/tags";
 
 export function ItemActionsMenu({
   itemId,
   title,
   progress,
+  tags,
+  itemTags,
 }: {
   itemId: string;
   title: string;
   progress: number;
+  /** Every live tag, for the editor's search. */
+  tags: TagOption[];
+  itemTags: ItemTag[];
 }) {
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [editingTags, setEditingTags] = useState(false);
   const [pending, startTransition] = useTransition();
   const containerRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
 
+  // The tag editor writes as it goes, so the row behind the menu is stale
+  // the moment anything is changed. Refreshing per click would re-render the
+  // whole list under an open menu; this defers it to the one moment the menu
+  // is done with.
+  const tagsChanged = useRef(false);
+
   const close = useCallback(() => {
     setOpen(false);
     setConfirming(false);
-  }, []);
+    setEditingTags(false);
+    if (tagsChanged.current) {
+      tagsChanged.current = false;
+      router.refresh();
+    }
+  }, [router]);
   useDismissable(open, containerRef, close);
 
   function handleDelete() {
@@ -64,9 +83,20 @@ export function ItemActionsMenu({
       {open && (
         <div
           role="menu"
-          className="absolute right-0 top-full z-20 mt-1 w-48 border border-border-strong bg-background shadow-[0_4px_16px_rgba(0,0,0,0.12)]"
+          className={`absolute right-0 top-full z-20 mt-1 border border-border-strong bg-background shadow-[0_4px_16px_rgba(0,0,0,0.12)] ${
+            editingTags ? "w-64" : "w-48"
+          }`}
         >
-          {confirming ? (
+          {editingTags ? (
+            <ItemTagEditor
+              itemId={itemId}
+              tags={tags}
+              itemTags={itemTags}
+              onDirty={() => {
+                tagsChanged.current = true;
+              }}
+            />
+          ) : confirming ? (
             <div className="px-3 py-2 text-sm">
               <p className="text-muted">Delete this article?</p>
               <div className="mt-2 flex gap-2">
@@ -91,6 +121,14 @@ export function ItemActionsMenu({
           ) : (
             <>
               <DownloadControl itemId={itemId} onDone={close} />
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => setEditingTags(true)}
+                className="block w-full px-3 py-2 text-left text-sm hover:underline"
+              >
+                {itemTags.length > 0 ? "Edit tags" : "Add tags"}
+              </button>
               {progress > 0 && (
                 <button
                   type="button"
