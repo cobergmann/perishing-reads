@@ -147,21 +147,54 @@ export async function deleteHighlight(data: { highlightId: string }) {
   revalidatePath("/");
 }
 
-export async function updateProgress(data: { itemId: string; progress: number }) {
+/**
+ * Saves how far through an item the reader has got, and when.
+ *
+ * `readAt` is the device's clock at the moment the reading happened, which
+ * matters because this write can arrive long after it: a session read on a
+ * train goes into the queue and lands when the connection does. Stamping it
+ * with the server's clock would file yesterday's reading as today's and sort
+ * the library by when the network came back.
+ *
+ * It is a claim from a browser, so it is treated as one — a clock running
+ * fast would otherwise pin an item to the top of "recently read" for as long
+ * as it was wrong. Anything in the future is taken as now, and anything
+ * missing (a write queued before this argument existed) likewise.
+ */
+export async function updateProgress(data: {
+  itemId: string;
+  progress: number;
+  readAt?: number;
+}) {
   const userId = await requireUserId();
   const progress = Math.max(0, Math.min(100, Math.round(data.progress)));
+  const now = Date.now();
+  const claimed = data.readAt;
+  const lastReadAt = new Date(
+    claimed !== undefined && Number.isFinite(claimed) && claimed <= now
+      ? claimed
+      : now,
+  );
+
   await prisma.item.updateMany({
     where: { id: data.itemId, userId },
-    data: { progress },
+    data: { progress, lastReadAt },
   });
   revalidatePath("/");
 }
 
+/**
+ * Puts an item back to unread — and takes its reading date with it.
+ *
+ * Keeping the date would leave an item the reader has explicitly declared
+ * unstarted sitting at the top of "recently read", above things they are
+ * actually in the middle of. Reset means this reading did not happen.
+ */
 export async function resetProgress(data: { itemId: string }) {
   const userId = await requireUserId();
   await prisma.item.updateMany({
     where: { id: data.itemId, userId },
-    data: { progress: 0 },
+    data: { progress: 0, lastReadAt: null },
   });
   revalidatePath("/");
   revalidatePath(`/items/${data.itemId}`);

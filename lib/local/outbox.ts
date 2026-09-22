@@ -20,7 +20,17 @@ export type PendingWrite =
       note: string | null;
     }
   | { kind: "highlight.delete"; itemId: string; highlightId: string }
-  | { kind: "item.progress"; itemId: string; progress: number };
+  | {
+      kind: "item.progress";
+      itemId: string;
+      progress: number;
+      /**
+       * This device's clock when the reading happened, carried so the server
+       * files it under then rather than under whenever the queue drained.
+       * Optional: entries queued before it existed simply arrive without one.
+       */
+      readAt?: number;
+    };
 
 /**
  * The key under which a write supersedes an earlier one, or null if it

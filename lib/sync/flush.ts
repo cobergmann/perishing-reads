@@ -62,7 +62,11 @@ async function send(write: PendingWrite): Promise<void> {
       await deleteHighlight({ highlightId: write.highlightId });
       return;
     case "item.progress":
-      await updateProgress({ itemId: write.itemId, progress: write.progress });
+      await updateProgress({
+        itemId: write.itemId,
+        progress: write.progress,
+        readAt: write.readAt,
+      });
       return;
   }
 }

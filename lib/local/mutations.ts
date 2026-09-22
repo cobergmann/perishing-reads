@@ -111,10 +111,23 @@ export async function deleteHighlightLocally(
   });
 }
 
+/**
+ * `readAt` is stamped here, where the reading is actually happening, rather
+ * than left to the server. The queue collapses repeated progress writes into
+ * one, so the entry that eventually goes out carries the moment of the last
+ * scroll — which is the moment the reader would recognise as "when I last
+ * read this".
+ */
 export async function updateProgressLocally(
   userId: string,
   itemId: string,
   progress: number,
+  readAt: number = Date.now(),
 ): Promise<void> {
-  await applyAndQueue(userId, { kind: "item.progress", itemId, progress });
+  await applyAndQueue(userId, {
+    kind: "item.progress",
+    itemId,
+    progress,
+    readAt,
+  });
 }

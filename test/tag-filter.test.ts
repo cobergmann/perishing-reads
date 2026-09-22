@@ -39,11 +39,11 @@ test("switching one off leaves the others alone", () => {
 
 test("the other filters survive a tag being switched", () => {
   // The failure this guards: narrowing by tag silently throwing away the
-  // search term someone already typed.
-  const href = toggleTagHref({ q: "brand", source: "ARTICLE" }, "a");
+  // sort or the author already picked.
+  const href = toggleTagHref({ sort: "short", author: "Paul Graham" }, "a");
   const query = new URLSearchParams(href.slice(href.indexOf("?") + 1));
-  assert.equal(query.get("q"), "brand");
-  assert.equal(query.get("source"), "ARTICLE");
+  assert.equal(query.get("sort"), "short");
+  assert.equal(query.get("author"), "Paul Graham");
   assert.deepEqual(query.getAll("tag"), ["a"]);
 });
 
@@ -53,7 +53,7 @@ test("a filter key this code knows nothing about is still carried across", () =>
 });
 
 test("an empty filter is dropped rather than left dangling in the address", () => {
-  assert.equal(toggleTagHref({ q: "", author: "" }, "a"), "/?tag=a");
+  assert.equal(toggleTagHref({ sort: "", author: "" }, "a"), "/?tag=a");
 });
 
 test("names needing escaping survive the round trip", () => {
