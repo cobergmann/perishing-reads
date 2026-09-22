@@ -106,29 +106,56 @@ export function TagsSection({ tags }: { tags: ManagedTag[] }) {
                 Archived
               </h3>
               <ul className="space-y-1">
-                {archived.map((tag) => (
-                  <li
-                    key={tag.id}
-                    className="flex items-center justify-between gap-3 py-1"
-                  >
-                    <span className="min-w-0 flex-1 truncate text-sm text-muted">
-                      {tag.name}{" "}
-                      <span className="text-xs">({tag.itemCount})</span>
-                    </span>
-                    <button
-                      type="button"
-                      disabled={pending}
-                      onClick={() =>
-                        run(() =>
-                          setTagArchived({ tagId: tag.id, archived: false }),
-                        )
-                      }
-                      className={`px-2 py-1 text-xs ${BUTTON_SECONDARY}`}
+                {archived.map((tag) =>
+                  confirming === tag.id ? (
+                    <DeleteConfirmRow
+                      key={tag.id}
+                      tag={tag}
+                      pending={pending}
+                      onCancel={() => setConfirming(null)}
+                      onDelete={() => {
+                        setConfirming(null);
+                        run(() => deleteTag({ tagId: tag.id }));
+                      }}
+                    />
+                  ) : (
+                    <li
+                      key={tag.id}
+                      className="flex items-center justify-between gap-3 py-1"
                     >
-                      Restore
-                    </button>
-                  </li>
-                ))}
+                      <span className="min-w-0 flex-1 truncate text-sm text-muted">
+                        {tag.name}{" "}
+                        <span className="text-xs">({tag.itemCount})</span>
+                      </span>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={pending}
+                          onClick={() =>
+                            run(() =>
+                              setTagArchived({ tagId: tag.id, archived: false }),
+                            )
+                          }
+                          className={`px-2 py-1 text-xs ${BUTTON_SECONDARY}`}
+                        >
+                          Restore
+                        </button>
+                        {/* Archiving a tag is often the step before being sure
+                            it is finished with. Sending someone back through
+                            Restore to get rid of it would make them put a tag
+                            back in every picker to take it out of existence. */}
+                        <button
+                          type="button"
+                          disabled={pending}
+                          onClick={() => setConfirming(tag.id)}
+                          className="px-2 py-1 text-xs text-danger underline underline-offset-2"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </li>
+                  ),
+                )}
               </ul>
             </>
           )}
@@ -209,30 +236,12 @@ function TagRow({
 
   if (confirming) {
     return (
-      <li className="flex items-center gap-2 py-1 text-sm">
-        {/* What is actually lost is named, since "delete" on a tag could as
-            easily be read as deleting what it is on. */}
-        <span className="min-w-0 flex-1">
-          Delete “{tag.name}”? It comes off{" "}
-          {tag.itemCount === 1 ? "1 article" : `${tag.itemCount} articles`};
-          nothing you’ve read is removed.
-        </span>
-        <button
-          type="button"
-          disabled={pending}
-          onClick={onDelete}
-          className={`px-2 py-1 text-xs ${BUTTON_DANGER}`}
-        >
-          Delete
-        </button>
-        <button
-          type="button"
-          onClick={onCancelDelete}
-          className="px-2 py-1 text-xs text-muted underline underline-offset-2"
-        >
-          Cancel
-        </button>
-      </li>
+      <DeleteConfirmRow
+        tag={tag}
+        pending={pending}
+        onDelete={onDelete}
+        onCancel={onCancelDelete}
+      />
     );
   }
 
@@ -268,6 +277,51 @@ function TagRow({
           Delete
         </button>
       </div>
+    </li>
+  );
+}
+
+/**
+ * The same question wherever a tag is deleted from, archived or not.
+ *
+ * What is actually lost is named, since "delete" on a tag could as easily be
+ * read as deleting what it is on — and the count is the part worth reading
+ * twice, because it is the only thing that distinguishes a typo nobody used
+ * from a tag carrying a year of reading.
+ */
+function DeleteConfirmRow({
+  tag,
+  pending,
+  onDelete,
+  onCancel,
+}: {
+  tag: ManagedTag;
+  pending: boolean;
+  onDelete: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <li className="flex items-center gap-2 py-1 text-sm">
+      <span className="min-w-0 flex-1">
+        Delete “{tag.name}”? It comes off{" "}
+        {tag.itemCount === 1 ? "1 article" : `${tag.itemCount} articles`};
+        nothing you’ve read is removed.
+      </span>
+      <button
+        type="button"
+        disabled={pending}
+        onClick={onDelete}
+        className={`px-2 py-1 text-xs ${BUTTON_DANGER}`}
+      >
+        Delete
+      </button>
+      <button
+        type="button"
+        onClick={onCancel}
+        className="px-2 py-1 text-xs text-muted underline underline-offset-2"
+      >
+        Cancel
+      </button>
     </li>
   );
 }

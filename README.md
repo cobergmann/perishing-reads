@@ -90,7 +90,11 @@ names the one in the way.
 
 *Archive* is for a project you've finished with. The tag and everything it's
 on are kept, but it stops being offered when you're tagging or filtering.
-Archived tags collect under their own heading with **Restore** beside them.
+Archived tags collect under their own heading with **Restore** and **Delete**
+beside them — archiving is often the step before being sure a tag is done
+with, so getting rid of one doesn't mean restoring it into every picker
+first.
+
 Nothing archives a tag on its own: nothing in a reading library can tell that
 a thesis is finished, and a prompt that guessed would be wrong more often
 than not. The one nudge is on the add screen, where expanding a long chip row
