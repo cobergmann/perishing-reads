@@ -31,12 +31,6 @@ async function applyLocally(userId: string, write: PendingWrite): Promise<void> 
     case "item.progress":
       await db.items.update(write.itemId, { progress: write.progress });
       return;
-    case "reading.session":
-      // Nothing local to change: a sitting is evidence for the reading-speed
-      // estimate, which is computed on the server from every sitting the
-      // account has. Queued so it survives the trip; not applied, because
-      // there is nothing here it would change.
-      return;
   }
 }
 
@@ -123,16 +117,4 @@ export async function updateProgressLocally(
   progress: number,
 ): Promise<void> {
   await applyAndQueue(userId, { kind: "item.progress", itemId, progress });
-}
-
-export async function recordSessionLocally(
-  userId: string,
-  session: {
-    id: string;
-    itemId: string;
-    fractionCovered: number;
-    activeMs: number;
-  },
-): Promise<void> {
-  await applyAndQueue(userId, { kind: "reading.session", ...session });
 }

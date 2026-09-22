@@ -6,10 +6,9 @@ import { renderParagraphs } from "@/lib/highlight-render";
 import type { Formatting } from "@/lib/formatting";
 import type { SourceType } from "@prisma/client";
 import { SOURCE_LABELS } from "@/lib/sources";
-import { readingTimeLabel, UNKNOWN_READING_SPEED } from "@/lib/reading-speed";
-import type { ReadingSpeed } from "@/lib/reading-speed";
+import { readingTimeLabel } from "@/lib/reading-time";
 import { currentAccountId } from "@/lib/supabase/client";
-import { readItem, readReadingSpeed, saveItem, saveReadingSpeed } from "@/lib/local/store";
+import { readItem, saveItem } from "@/lib/local/store";
 import type { LocalHighlight, LocalItem } from "@/lib/local/db";
 import { getReaderPayload } from "./reader-payload";
 import { flushOutbox } from "@/lib/sync/flush";
@@ -36,7 +35,6 @@ import ReaderSkeleton from "./loading";
 type Loaded = {
   item: LocalItem;
   highlights: LocalHighlight[];
-  speed: ReadingSpeed;
 };
 
 export function ReaderScreen({ itemId }: { itemId: string }) {
@@ -68,8 +66,7 @@ export function ReaderScreen({ itemId }: { itemId: string }) {
     if (!userId) return;
     const stored = await readItem(userId, itemId);
     if (!stored) return;
-    const speed = await readReadingSpeed(userId);
-    setLoaded({ item: stored.item, highlights: stored.highlights, speed });
+    setLoaded({ item: stored.item, highlights: stored.highlights });
   }, [itemId]);
 
   // Fetches the server's copy and keeps it. Anything this device owes the
@@ -103,12 +100,7 @@ export function ReaderScreen({ itemId }: { itemId: string }) {
       }
 
       await saveItem(userId, payload.item, payload.highlights);
-      await saveReadingSpeed(userId, payload.speed);
-      setLoaded({
-        item: payload.item,
-        highlights: payload.highlights,
-        speed: payload.speed,
-      });
+      setLoaded({ item: payload.item, highlights: payload.highlights });
       setUnreachable(false);
     } catch {
       // Could not ask. If a stored copy is already on screen it stays there,
@@ -138,9 +130,7 @@ export function ReaderScreen({ itemId }: { itemId: string }) {
       const stored = await readItem(userId, itemId);
       if (cancelled) return;
       if (stored) {
-        const speed = await readReadingSpeed(userId);
-        if (cancelled) return;
-        setLoaded({ item: stored.item, highlights: stored.highlights, speed });
+        setLoaded({ item: stored.item, highlights: stored.highlights });
       }
 
       await sync();
@@ -170,15 +160,13 @@ export function ReaderScreen({ itemId }: { itemId: string }) {
     return <ReaderSkeleton />;
   }
 
-  const { item, highlights, speed } = loaded;
+  const { item, highlights } = loaded;
 
-  // Null unless the reader's own history is settled enough to stand behind a
-  // number — see lib/reading-speed.ts. Nothing is shown in its place: an
-  // estimate hedged into meaninglessness is worse than an honest silence.
+  // Null only for an item there is nothing to estimate for — no countable
+  // text, or already finished. See lib/reading-time.ts.
   const timeLabel = readingTimeLabel({
     wordCount: item.wordCount,
     progress: item.progress,
-    speed: speed ?? UNKNOWN_READING_SPEED,
   });
 
   // An item backed by a stored file is shown as the original document rather
@@ -198,7 +186,6 @@ export function ReaderScreen({ itemId }: { itemId: string }) {
         <ProgressTracker
           itemId={item.id}
           initialProgress={item.progress}
-          wordCount={item.wordCount}
         />
       )}
 

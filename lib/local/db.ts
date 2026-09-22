@@ -70,10 +70,10 @@ export type LocalHighlight = {
 /**
  * Account-level state that is not about any one item, keyed by name.
  *
- * Today that is the reading speed, which the header needs to say how long is
- * left of an article. It is a property of the reader rather than of the
- * item, so it cannot ride along on one — and it has to be here rather than
- * recomputed, because the sessions it is derived from live on the server.
+ * Today that is the account's own name and email, which the header shows.
+ * It belongs to the reader rather than to any one item, so it cannot ride
+ * along on one, and the header has to render before — and eventually
+ * without — a round trip.
  */
 export type LocalMeta = {
   key: string;
@@ -121,8 +121,7 @@ export type OutboxKind =
   | "highlight.create"
   | "highlight.note"
   | "highlight.delete"
-  | "item.progress"
-  | "reading.session";
+  | "item.progress";
 
 export type LocalDb = Dexie & {
   items: EntityTable<LocalItem, "id">;
@@ -215,6 +214,29 @@ export function openLocalDb(userId: string): LocalDb {
       await Promise.all(
         entries.map((entry, index) => table.update(entry.id, { seq: index + 1 })),
       );
+    });
+  // Reading-time estimates stopped being measured per reader, so two things
+  // a device may be holding are now orphans: the stored estimate, and any
+  // sitting queued offline before this version. Neither has anywhere to go —
+  // the server has dropped the table they were evidence for — so they are
+  // cleared here rather than left to sit in the store for good. No store
+  // shape changes, which is why the schema is repeated unaltered.
+  db.version(6)
+    .stores({
+      items: "id, downloadedAt",
+      highlights: "id, itemId",
+      meta: "key",
+      outbox: "id, seq, dedupeKey",
+    })
+    .upgrade(async (tx) => {
+      await tx.table("meta").delete("readingSpeed");
+      // Filtered rather than looked up: `kind` is not an index, and adding
+      // one to reach a row type that no longer exists would outlive the
+      // cleanup it was for.
+      await tx
+        .table<OutboxEntry>("outbox")
+        .filter((entry) => String(entry.kind) === "reading.session")
+        .delete();
     });
 
   open.set(name, db);

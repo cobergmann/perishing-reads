@@ -2,7 +2,6 @@
 
 import { revalidatePath } from "next/cache";
 import { Prisma } from "@prisma/client";
-import { clamp } from "@/lib/clamp";
 import { prisma } from "@/lib/prisma";
 import { requireUserId } from "@/lib/supabase/dal";
 import {
@@ -166,66 +165,4 @@ export async function resetProgress(data: { itemId: string }) {
   });
   revalidatePath("/");
   revalidatePath(`/items/${data.itemId}`);
-}
-
-// An upper bound on a single flush, well past the reader's own flush
-// interval. Anything larger is a clock jump or a tampered payload, not a
-// sitting, and would drag the mean down for good.
-const MAX_SESSION_MS = 2 * 60 * 60 * 1000;
-
-/**
- * Records one stretch of reading as raw evidence for the reading-speed
- * estimate. Only structural validation happens here — samples too short or
- * too fast to be real reading are filtered when the estimate is computed
- * (see lib/reading-speed.ts), so those thresholds can be retuned later
- * without having discarded the data they would have been tuned against.
- *
- * `words` is recomputed from the fraction of the item covered rather than
- * trusted from the client, so a bad payload cannot claim more words than
- * the item contains.
- */
-export async function recordReadingSession(data: {
-  id: string;
-  itemId: string;
-  fractionCovered: number;
-  activeMs: number;
-}) {
-  const userId = await requireUserId();
-
-  if (!Number.isFinite(data.fractionCovered) || !Number.isFinite(data.activeMs)) {
-    return;
-  }
-  const fraction = clamp(data.fractionCovered, 0, 1);
-  const activeMs = Math.round(clamp(data.activeMs, 0, MAX_SESSION_MS));
-  if (fraction <= 0 || activeMs <= 0) return;
-
-  const item = await prisma.item.findFirst({
-    where: { id: data.itemId, userId },
-    select: { wordCount: true },
-  });
-  if (!item || item.wordCount <= 0) return;
-
-  const words = Math.round(item.wordCount * fraction);
-  if (words <= 0) return;
-
-  // A sitting the sampler handed back after a failed send comes round again
-  // under the id it already had, carrying at least as much time and ground as
-  // the attempt that failed (see ReadingSampler.take). So a repeat is not
-  // ignored: it replaces. That is what keeps a send whose response was lost
-  // from being counted twice — which, before ids, is exactly what putBack()
-  // caused, quietly making the reader look faster than they are.
-  const stored = await prisma.readingSession.findUnique({
-    where: { id: data.id },
-    select: { userId: true },
-  });
-  if (stored && stored.userId !== userId) return;
-
-  // No revalidatePath: the estimate moves slowly and every page that shows
-  // it is already dynamic, so busting the router cache mid-read would only
-  // buy a re-render the reader did not ask for.
-  await prisma.readingSession.upsert({
-    where: { id: data.id },
-    create: { id: data.id, userId, itemId: data.itemId, words, activeMs },
-    update: { words, activeMs },
-  });
 }

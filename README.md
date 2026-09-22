@@ -31,24 +31,23 @@ highlight is saved immediately — no confirm step. A small toolbar appears offe
 **Delete** when you tap one that already exists. Articles track reading
 progress as you scroll.
 
-**Reading-time estimates.** Once the app knows how fast you read, the library
-and each article header show how long an item will take — or how long is left
-of one you're partway through. The number comes from your own reading, never
-from a fixed words-per-minute figure: while you read, the app records how much
-text went past and how long you were actually there for.
+**Reading-time estimates.** The library and each article header show how long
+an item will take — or how long is left of one you're partway through, counted
+against the furthest point you've reached. The figure is 238 words a minute,
+the average for adults reading English non-fiction, and it is the same for
+every reader; the `~` in front of it is there because no individual reads at
+exactly that pace.
 
-Nothing is shown until that history can support it. The estimate stays hidden
-until there have been at least five substantial sittings covering 2,500 words,
-*and* they agree closely enough that the 95% confidence interval sits inside
-±20% of the average. A reader whose pace swings around stays in the hidden
-state indefinitely, which is the intended behaviour — no estimate is better
-than one that's wrong. **Account** shows the speed once it's known, and what's
-still missing while it isn't.
+An item with no countable text — a scanned PDF with no text layer — shows
+nothing, and neither does one you've finished.
 
-Sittings too short, too fast, or too slow to be real reading are thrown out
-rather than averaged in, so flinging the scrollbar to the bottom doesn't
-teach the app anything. Articles shorter than the window never contribute,
-since scroll depth says nothing about pace when there's nothing to scroll.
+An earlier version of this measured your own pace instead, from how much text
+scrolled past and how long you were there for. It was removed: what it could
+measure was scrolling rather than reading, and it held the estimate back until
+five substantial sittings agreed closely enough, which for most readers meant
+seeing no estimate at all. A rough number on every item beats a sharp one
+almost nobody was shown. The reading-session records it collected are dropped
+by the `20260922140000_drop_reading_sessions` migration.
 
 **Copying a passage.** Copy works off the highlight, not off a browser
 selection — releasing a selection consumes it, so there is nothing left for
@@ -390,15 +389,11 @@ differs.
   so a highlight spanning several will read as one long quote.
 - **Reading progress is articles only.** Scroll depth is meaningless while a
   PDF is still painting pages in.
-- **Reading-time estimates are learned from articles only,** for the same
-  reason — PDFs are never measured. They do get an estimate once articles
-  have taught the app your speed, but reading one contributes nothing back,
-  and a scanned PDF has no word count so it gets no estimate at all.
-- **Reading speed is one number, not one per kind of reading.** A dense paper
-  and a newsletter are averaged together, so an estimate is only as good as
-  the assumption that you read everything at roughly one pace. In practice
-  a reader who doesn't tends to fail the agreement check above and simply
-  sees no estimate.
+- **Reading-time estimates are one pace for everyone and for everything.** A
+  dense paper, a newsletter and a second-language reader all get the same
+  238 words a minute, so the number says how long an item is rather than how
+  long *you* will take over it. A scanned PDF has no word count, so it gets
+  no estimate at all.
 - **PDF highlighting isn't tuned for mobile** yet, though PDFs do render.
 - **Mobile browser chrome stays put while reading.** The header, the progress
   bar and the bottom tab bar are a fixed shell around one scrolling pane, so

@@ -57,8 +57,6 @@ model Item {
   // layer, which is also the right answer: nothing to estimate.
   wordCount Int @default(0)
 
-  readingSessions ReadingSession[]
-
   @@index([userId])
 }
 
@@ -81,20 +79,3 @@ model Highlight {
   @@index([itemId])
 }
 
-// One stretch of active reading: how many words of an item scrolled past,
-// and how long the reader was actually there for. These are the raw
-// observations behind the personal reading-speed estimate — deliberately
-// raw, so the quality thresholds in lib/reading-speed.ts can be retuned
-// later without having thrown the underlying data away.
-model ReadingSession {
-  id        String   @id @default(cuid())
-  userId    String
-  itemId    String
-  item      Item     @relation(fields: [itemId], references: [id], onDelete: Cascade)
-  words     Int
-  activeMs  Int
-  createdAt DateTime @default(now())
-
-  @@index([userId, createdAt])
-  @@index([itemId])
-}

@@ -9,8 +9,7 @@ import { requireUserId } from "@/lib/supabase/dal";
 import { SOURCE_LABELS, SOURCE_VALUES } from "@/lib/sources";
 import { stringParam } from "@/lib/search-params";
 import { BUTTON_PRIMARY, FILTER_FIELD, PageHeading } from "@/app/components/ui";
-import { getReadingSpeed } from "@/lib/reading-stats";
-import { readingTimeLabel } from "@/lib/reading-speed";
+import { readingTimeLabel } from "@/lib/reading-time";
 
 // The heading and the Add link know nothing about the user, so they render
 // into the static shell. Reading searchParams or hitting the database up here
@@ -52,7 +51,7 @@ async function LibraryContent({
   const source = stringParam(sp, "source");
   const author = stringParam(sp, "author");
 
-  const [items, authors, speed] = await Promise.all([
+  const [items, authors] = await Promise.all([
     prisma.item.findMany({
       where: {
         AND: [
@@ -69,10 +68,6 @@ async function LibraryContent({
       where: { items: { some: { userId } } },
       orderBy: { name: "asc" },
     }),
-    // One estimate for the whole list — it is a property of the reader, not
-    // of any item. Comes back unconfident, and so unrendered, until their
-    // history supports it.
-    getReadingSpeed(userId),
   ]);
 
   const hasFilters = q || source || author;
@@ -147,7 +142,6 @@ async function LibraryContent({
             const timeLabel = readingTimeLabel({
               wordCount: item.wordCount,
               progress: item.progress,
-              speed,
             });
             return (
               <li key={item.id} className="py-5">
