@@ -36,9 +36,15 @@ export async function updateSession(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   const isPublic = isPublicRoute(pathname);
 
+  // Sign-up rather than sign-in, because somebody arriving here without a
+  // session is far more often somebody who has never had one. Asking a
+  // first-time visitor for a password they were never given is a door with no
+  // handle; the sign-up page carries a link back to sign-in for the returning
+  // reader, and signing out still lands on it (see app/auth/actions.ts),
+  // which is the one case where the app knows there is an account.
   if (!claims && !isPublic) {
     const url = request.nextUrl.clone();
-    url.pathname = "/login";
+    url.pathname = "/signup";
     return NextResponse.redirect(url);
   }
 

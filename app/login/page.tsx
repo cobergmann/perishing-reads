@@ -24,11 +24,15 @@ export default function LoginPage(props: PageProps<"/login">) {
         <Notices searchParams={props.searchParams} />
       </Suspense>
 
-      <form action={signInWithPassword} className="space-y-4">
-        <TextField name="email" label="Email" type="email" required />
-        <TextField name="password" label="Password" type="password" required />
-        <button type="submit" className={`w-full px-4 py-2 text-sm ${BUTTON_PRIMARY}`}>
-          Sign in
+      {/* Google first, and styled as the primary action, on both halves of
+          the flow. It is one tap on a phone against an email and a password
+          typed from memory, and it is the same button that created most
+          accounts — so putting it under the form asked the majority of
+          readers to scroll past the slow way in to reach the one they had
+          already used. Email and password stay, below, unchanged. */}
+      <form action={signInWithGoogle}>
+        <button type="submit" className={`w-full px-4 py-3 text-sm ${BUTTON_PRIMARY}`}>
+          Continue with Google
         </button>
       </form>
 
@@ -38,9 +42,11 @@ export default function LoginPage(props: PageProps<"/login">) {
         <div className="h-px flex-1 bg-border" />
       </div>
 
-      <form action={signInWithGoogle}>
+      <form action={signInWithPassword} className="space-y-4">
+        <TextField name="email" label="Email" type="email" required />
+        <TextField name="password" label="Password" type="password" required />
         <button type="submit" className={`w-full px-4 py-2 text-sm ${BUTTON_SECONDARY}`}>
-          Continue with Google
+          Sign in
         </button>
       </form>
 

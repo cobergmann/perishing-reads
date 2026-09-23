@@ -19,7 +19,7 @@ export async function requireUserId(): Promise<string> {
   const claims = await getClaims();
 
   if (!claims?.sub) {
-    redirect("/login");
+    redirect("/signup");
   }
 
   return claims.sub;

@@ -44,7 +44,7 @@ export default async function OnboardingPage(props: PageProps<"/onboarding">) {
   const claims = data?.claims;
 
   if (!claims?.sub) {
-    redirect("/login");
+    redirect("/signup");
   }
 
   const existingProfile = await getProfile(claims.sub);
