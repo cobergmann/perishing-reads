@@ -9,11 +9,38 @@ export type IngestResult = {
   formatting?: Formatting;
 };
 
-async function extractReadableArticle(
+// Readability rebuilds <br><br>-separated prose into paragraphs, but it stops
+// accumulating a paragraph at the first child it does not recognise as
+// phrasing content — and its phrasing list covers only the modern inline
+// tags. The legacy presentational ones below are absent from it, so a
+// sentence containing `<a href="..."><u>text</u></a>` has its paragraph
+// closed early and the link, plus everything after it to the end of the
+// paragraph, is left stranded outside any block. Pages written in that older
+// style put every link inside a <u> or <font>, so the loss is not occasional:
+// it is every link on the page and the remainder of every sentence carrying
+// one.
+//
+// These tags carry no meaning our reader renders — bold, italic and links are
+// the only marks it draws — so swapping them for <span> costs nothing and
+// leaves Readability able to see straight through them. Done here, before
+// Readability parses, so paragraphs come out whole with their original
+// spacing intact, rather than being stitched back together afterwards.
+const LEGACY_INLINE_SELECTOR = "u, font, s, strike, big, tt, nobr, acronym, blink";
+
+function unwrapLegacyInlineTags(document: Document): void {
+  for (const el of Array.from(document.querySelectorAll(LEGACY_INLINE_SELECTOR))) {
+    const span = document.createElement("span");
+    while (el.firstChild) span.appendChild(el.firstChild);
+    el.parentNode?.replaceChild(span, el);
+  }
+}
+
+export async function extractReadableArticle(
   html: string,
   url: string,
 ): Promise<IngestResult> {
   const { document } = parseHTML(html);
+  unwrapLegacyInlineTags(document as unknown as Document);
   const reader = new Readability(document as unknown as Document, {
     charThreshold: 200,
   });

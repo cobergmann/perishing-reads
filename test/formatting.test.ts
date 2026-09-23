@@ -131,3 +131,66 @@ test("data: and unresolvable image sources are skipped", () => {
   const { content } = buildContent(parse('<p>a</p><img src="data:image/png;base64,AAAA">'));
   assert.equal(content, "a");
 });
+
+// --- Content left outside any block ---------------------------------------
+//
+// The block scan cannot see text that sits between blocks rather than inside
+// one, so buildContent puts every loose run into a paragraph first. This is
+// the backstop against losing text silently; the upstream cause that produced
+// loose runs in practice is covered in units.test.ts.
+
+test("a loose run between blocks becomes a paragraph instead of vanishing", () => {
+  const { content, formatting } = buildContent(
+    parse('<p>before</p><a href="/x">loose link</a> and loose text.<p>after</p>'),
+  );
+  assert.equal(content, "before\n\nloose link and loose text.\n\nafter");
+  const link = formatting.spans.find((s) => s.type === "link");
+  assert.equal(content.slice(link!.start, link!.end), "loose link");
+  assert.equal(link!.href, "/x");
+});
+
+test("a loose run is never appended to the block before it", () => {
+  // After a real block boundary the two do not run together, so merging them
+  // would glue "one" to "two".
+  const { content } = buildContent(parse("<p>one</p>two"));
+  assert.equal(content, "one\n\ntwo");
+});
+
+test("a loose run before any block is kept too", () => {
+  const { content } = buildContent(parse("loose lead-in.<p>after</p>"));
+  assert.equal(content, "loose lead-in.\n\nafter");
+});
+
+test("text in a non-block wrapper is kept rather than dropped", () => {
+  const { content } = buildContent(parse("<p>a</p><div>wrapped</div><p>b</p>"));
+  assert.equal(content, "a\n\nwrapped\n\nb");
+});
+
+test("whitespace between blocks is not mistaken for loose content", () => {
+  const { content } = buildContent(parse("<p>a</p>\n  \n<p>b</p>"));
+  assert.equal(content, "a\n\nb");
+});
+
+test("a block nested inside an inline tag is still descended into", () => {
+  const { content } = buildContent(parse("<a href='/x'><p>inner</p></a>"));
+  assert.equal(content, "inner");
+});
+
+test("a loose run keeps its place in the order of the document", () => {
+  const { content } = buildContent(
+    parse('<p>a</p><img src="/i.png">loose<p>b</p>'),
+    "https://example.com",
+  );
+  assert.equal(content, "a\n\n![](https://example.com/i.png)\n\nloose\n\nb");
+});
+
+test("no text under the root is dropped, wherever the source left it", () => {
+  const { content } = buildContent(
+    parse(
+      '<p>one </p><a href="/x">two</a> three.<div>four</div>' +
+        "<blockquote><p>five</p>six</blockquote>",
+    ),
+  );
+  const words = (content.match(/[a-z]+/g) ?? []).join(" ");
+  assert.equal(words, "one two three four five six");
+});
