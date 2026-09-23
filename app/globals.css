@@ -83,36 +83,39 @@ html {
 /* The bottom tab bar, and how it leaves.
  *
  * Opening an article takes the bar away — reading gives the bottom of the
- * screen back to the text (see lib/routes.ts). Removing it outright made the
- * article snap upwards into the freed row, so instead the bar slides down
- * past the bottom edge and hands the row over as it goes.
+ * screen back to the text (see lib/routes.ts). Removing it from the page
+ * outright was abrupt, so it slides down past the bottom edge instead.
  *
- * Two properties do that, and both have to be driven from the same height or
- * the shell stops adding up to the viewport:
+ * The slide is a transform, and nothing else. The bar leaves the column in
+ * the same frame the route changes — `position: absolute` takes it out of
+ * flow, so the scroller is already its full final height before the article
+ * has painted, and the reader is put back where they stopped immediately.
+ * Animating the row's height instead would have looked the same and cost
+ * exactly that: the scroll position is worked out from the scroller's own
+ * height, so a height still arriving over a fifth of a second is a fifth of
+ * a second of the app visibly hesitating before it jumps into position.
  *
- *   margin-bottom  pulls the row's own height back out of the column, which
- *                  is what grows the scroller above it. Animating it is what
- *                  makes the article rise into the space rather than jump.
- *   transform      carries the bar itself down out of sight. The extra 1.5rem
- *                  is for the raised + button, which overhangs the bar's top
- *                  edge by 1.25rem and would otherwise stay poking above the
- *                  bottom of the screen. body's overflow:hidden does the
- *                  clipping, so the bar needs no overflow of its own — which
- *                  matters, since any would cut that same button off.
+ * `bottom: 0` leaves it where it already was, against the bottom of body,
+ * which is why the switch out of flow is invisible and the transform has
+ * somewhere to start from. It then travels its own height plus 1.5rem: the
+ * extra is for the raised + button, which overhangs the bar's top edge by
+ * 1.25rem and would otherwise stay poking above the bottom of the screen.
+ * body's overflow:hidden does the clipping, so the bar needs no overflow of
+ * its own — which matters, since any would cut that same button off.
  *
- * The height is stated rather than left to the content so the margin can be
- * its exact negative: 3.5rem of tabs, the 1px top border, and the home
+ * The height is stated rather than left to the content, so both states
+ * measure the same: 3.5rem of tabs, the 1px top border, and the home
  * indicator's inset, which is padding on the bar itself. */
 .bottom-nav {
   --bottom-nav-height: calc(3.5rem + 1px + env(safe-area-inset-bottom));
   height: var(--bottom-nav-height);
-  transition:
-    margin-bottom 220ms ease-out,
-    transform 220ms ease-out;
+  transition: transform 220ms ease-out;
 }
 
 .bottom-nav[data-open="false"] {
-  margin-bottom: calc(var(--bottom-nav-height) * -1);
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
   transform: translateY(calc(100% + 1.5rem));
 }
 
