@@ -18,7 +18,7 @@ export function readerShellUrl(itemId: string): string {
  * one.
  *
  * A request for a reader page without a session is answered by the proxy with
- * a redirect to /login, which a navigation turns into an opaque response:
+ * a redirect to /signup, which a navigation turns into an opaque response:
  * status 0, no body. Stored under the reader's own URL that becomes a blank
  * page offline — not the article, not the fallback, nothing — and it outlives
  * the visit that caused it, because the cache is keyed by URL.

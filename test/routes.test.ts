@@ -1,6 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bottomNavOpen, hasBottomNav, isPublicRoute } from "@/lib/routes";
+import {
+  authCounterpart,
+  bottomNavOpen,
+  hasBottomNav,
+  isPublicRoute,
+} from "@/lib/routes";
 
 // --- who a path renders for ----------------------------------------------
 
@@ -64,4 +69,23 @@ test("where the bar has no place, it is absent rather than tucked away", () => {
     assert.equal(hasBottomNav(path), false, path);
     assert.equal(bottomNavOpen(path), false, path);
   }
+});
+
+// --- what the header offers on the way in --------------------------------
+
+// The button in the corner is the page you are not on. Offering "Sign in" on
+// the sign-in page is a button that does nothing.
+test("each half of the sign-in flow points at the other", () => {
+  assert.deepEqual(authCounterpart("/signup"), { href: "/login", label: "Sign in" });
+  assert.deepEqual(authCounterpart("/login"), { href: "/signup", label: "Sign up" });
+});
+
+// Somebody with no session is sent to /signup, so that page is where most
+// people meet the app — and the reader who already has an account needs the
+// way across to be visible from there.
+test("sign-in is the default offer everywhere else in the public flow", () => {
+  assert.deepEqual(authCounterpart("/auth/callback"), {
+    href: "/login",
+    label: "Sign in",
+  });
 });

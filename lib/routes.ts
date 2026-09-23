@@ -5,7 +5,7 @@
 /**
  * The paths that render for somebody who is not signed in.
  *
- * proxy.ts sends every other path to /login before it renders. That is what
+ * proxy.ts sends every other path to /signup before it renders. That is what
  * lets the rest of the app treat a session as a fact about the request rather
  * than a question to put to the browser.
  */
@@ -62,4 +62,22 @@ export function hasBottomNav(pathname: string): boolean {
  */
 export function bottomNavOpen(pathname: string): boolean {
   return hasBottomNav(pathname) && !pathname.startsWith("/items/");
+}
+
+/**
+ * The other half of the sign-in flow, for the button in the header.
+ *
+ * Both public pages carry the same chrome, and on both of them the one thing
+ * the header can usefully offer is the page the reader is *not* on: somebody
+ * looking at the sign-up form who already has an account wants sign-in, and
+ * the other way round. Offering "Sign in" on the sign-in page is a button
+ * that does nothing.
+ *
+ * Anywhere else in the public flow — the OAuth callback, which is a redirect
+ * a reader never really looks at — sign-in is the sensible default.
+ */
+export function authCounterpart(pathname: string): { href: string; label: string } {
+  return pathname.startsWith("/login")
+    ? { href: "/signup", label: "Sign up" }
+    : { href: "/login", label: "Sign in" };
 }

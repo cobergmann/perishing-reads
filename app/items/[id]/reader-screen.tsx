@@ -119,7 +119,7 @@ export function ReaderScreen({ itemId }: { itemId: string }) {
       setAccountId(userId);
       if (!userId) {
         // Nobody is signed in on this device. The proxy sends such a request
-        // to /login before it ever reaches here, so this is the rare case of
+        // to /signup before it ever reaches here, so this is the rare case of
         // a session ending while the page was open.
         setGone(true);
         return;

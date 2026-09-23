@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { isPublicRoute } from "@/lib/routes";
+import { authCounterpart, isPublicRoute } from "@/lib/routes";
 import { useEffect, useState } from "react";
 import { getNavIdentity } from "@/app/auth/identity";
 import { currentAccountId } from "@/lib/supabase/client";
@@ -141,22 +141,25 @@ export function NavIdentity() {
 
   if (state.status === "signedOut") {
     // Only where being signed out is possible. Everywhere else the proxy has
-    // already turned a request without a session into a redirect to /login
-    // (see lib/routes.ts), so this page existing is itself proof of one, and
-    // a browser-side lookup coming back empty means the lookup failed — a
-    // cookie rotated under it, a restored page asking before the session was
-    // there. Offering "Sign in" then is the app contradicting itself, on top
-    // of a reader's own library, and the link goes to a /login that bounces
-    // straight back. The placeholder says the name is not known yet, which is
-    // the truth.
+    // already turned a request without a session into a redirect to the
+    // sign-up page (see lib/routes.ts), so this page existing is itself proof
+    // of one, and a browser-side lookup coming back empty means the lookup
+    // failed — a cookie rotated under it, a restored page asking before the
+    // session was there. Offering a way in then is the app contradicting
+    // itself, on top of a reader's own library, and the link goes to a page
+    // that bounces straight back. The placeholder says the name is not known
+    // yet, which is the truth.
     if (!isPublicRoute(pathname)) return <AvatarPlaceholder />;
+
+    // Whichever of the two forms this page is not — see lib/routes.ts.
+    const { href, label } = authCounterpart(pathname);
 
     return (
       <Link
-        href="/login"
+        href={href}
         className="border border-border-strong px-3 py-1 text-foreground hover:bg-foreground hover:text-background transition-colors"
       >
-        Sign in
+        {label}
       </Link>
     );
   }
