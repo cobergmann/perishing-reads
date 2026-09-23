@@ -137,16 +137,27 @@ export function ProgressTracker({
     // Article images render at a fixed placeholder size (see ArticleImage),
     // so scrollHeight is normally stable from first paint — this just guards
     // against other late layout shifts (e.g. web fonts swapping in). Wait
-    // for height to stop changing (or give up after RESTORE_MAX_WAIT_MS)
-    // before computing the saved-position scroll target — otherwise it's
-    // calculated against a too-short page and undershoots badly (can land
+    // for it to stop changing (or give up after RESTORE_MAX_WAIT_MS) before
+    // computing the saved-position scroll target — otherwise it's calculated
+    // against a too-short page and undershoots badly (can land
     // indistinguishable from 0%).
+    //
+    // What is watched is maxScroll rather than scrollHeight, because that is
+    // the number the restore divides by, and the two do not settle together:
+    // opening an article slides the bottom tab bar away over a fifth of a
+    // second (see globals.css), and every frame of that hands the scroller
+    // more height without touching the article's. Watching the content alone
+    // would call it stable immediately and then divide by a viewport that was
+    // still a tab bar short, landing the reader a line or two past where they
+    // stopped.
     function waitForStableHeight(onStable: () => void) {
       const start = performance.now();
       let lastHeight = -1;
       let stableFrames = 0;
       function tick() {
-        const height = scroller?.scrollHeight ?? 0;
+        const height = scroller
+          ? scroller.scrollHeight - scroller.clientHeight
+          : 0;
         if (height === lastHeight) {
           stableFrames++;
         } else {

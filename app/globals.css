@@ -80,6 +80,48 @@ html {
   overscroll-behavior: none;
 }
 
+/* The bottom tab bar, and how it leaves.
+ *
+ * Opening an article takes the bar away — reading gives the bottom of the
+ * screen back to the text (see lib/routes.ts). Removing it outright made the
+ * article snap upwards into the freed row, so instead the bar slides down
+ * past the bottom edge and hands the row over as it goes.
+ *
+ * Two properties do that, and both have to be driven from the same height or
+ * the shell stops adding up to the viewport:
+ *
+ *   margin-bottom  pulls the row's own height back out of the column, which
+ *                  is what grows the scroller above it. Animating it is what
+ *                  makes the article rise into the space rather than jump.
+ *   transform      carries the bar itself down out of sight. The extra 1.5rem
+ *                  is for the raised + button, which overhangs the bar's top
+ *                  edge by 1.25rem and would otherwise stay poking above the
+ *                  bottom of the screen. body's overflow:hidden does the
+ *                  clipping, so the bar needs no overflow of its own — which
+ *                  matters, since any would cut that same button off.
+ *
+ * The height is stated rather than left to the content so the margin can be
+ * its exact negative: 3.5rem of tabs, the 1px top border, and the home
+ * indicator's inset, which is padding on the bar itself. */
+.bottom-nav {
+  --bottom-nav-height: calc(3.5rem + 1px + env(safe-area-inset-bottom));
+  height: var(--bottom-nav-height);
+  transition:
+    margin-bottom 220ms ease-out,
+    transform 220ms ease-out;
+}
+
+.bottom-nav[data-open="false"] {
+  margin-bottom: calc(var(--bottom-nav-height) * -1);
+  transform: translateY(calc(100% + 1.5rem));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bottom-nav {
+    transition: none;
+  }
+}
+
 /* Anything scrolled to by fragment or by scrollIntoView comes to rest at
  * the very top of the scroller otherwise, flush against the header. */
 #scroll-root {

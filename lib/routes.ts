@@ -44,11 +44,22 @@ export function hasBottomNav(pathname: string): boolean {
   // here until there is one, so tabs would be three ways of arriving where
   // you already are.
   if (pathname.startsWith("/onboarding")) return false;
-  // Reading is the one screen that gives up its navigation on purpose. The
-  // page is a column of text on a phone that has little vertical room to
-  // spare, and the header already carries the way out of it (see
-  // nav-user.tsx) — one link back to the library, rather than three tabs and
-  // a raised button competing with the article for the bottom of the screen.
-  if (pathname.startsWith("/items/")) return false;
   return true;
+}
+
+/**
+ * Whether the bar is showing, as opposed to tucked below the bottom edge.
+ *
+ * Reading is the one screen that gives up its navigation on purpose. The page
+ * is a column of text on a phone with little vertical room to spare, and the
+ * header already carries the way out of it (see nav-user.tsx) — one link back
+ * to the library, rather than three tabs and a raised button competing with
+ * the article for the bottom of the screen.
+ *
+ * Separate from hasBottomNav because the difference between the two is an
+ * animation: on a path where the bar belongs at all it stays mounted and
+ * slides out of the way, rather than being taken out of the page mid-stride.
+ */
+export function bottomNavOpen(pathname: string): boolean {
+  return hasBottomNav(pathname) && !pathname.startsWith("/items/");
 }

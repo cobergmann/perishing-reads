@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { hasBottomNav, isPublicRoute } from "@/lib/routes";
+import { bottomNavOpen, hasBottomNav, isPublicRoute } from "@/lib/routes";
 
 // --- who a path renders for ----------------------------------------------
 
@@ -21,20 +21,17 @@ test("everything a reader keeps is behind a session", () => {
 // --- where the bottom tab bar belongs ------------------------------------
 
 test("the tab bar is on every page a signed-in reader can reach", () => {
-  for (const path of [
-    "/",
-    "/add",
-    "/highlights",
-    "/account",
-  ]) {
+  for (const path of ["/", "/add", "/highlights", "/account"]) {
     assert.equal(hasBottomNav(path), true, path);
+    assert.equal(bottomNavOpen(path), true, path);
   }
 });
 
 test("no tab bar where there is no session to navigate with", () => {
-  assert.equal(hasBottomNav("/login"), false);
-  assert.equal(hasBottomNav("/signup"), false);
-  assert.equal(hasBottomNav("/auth/callback"), false);
+  for (const path of ["/login", "/signup", "/auth/callback"]) {
+    assert.equal(hasBottomNav(path), false, path);
+    assert.equal(bottomNavOpen(path), false, path);
+  }
 });
 
 // Precached at build time and served to anybody, signed in or not — it is
@@ -52,7 +49,19 @@ test("onboarding has nowhere to go but onboarding", () => {
 
 // Reading gives up its navigation on purpose — the header carries the one way
 // out instead, so the article keeps the bottom of a short screen.
-test("an article has no tab bar, but is still behind a session", () => {
-  assert.equal(hasBottomNav("/items/abc123"), false);
+test("an article keeps the bar mounted, but slid out of the way", () => {
+  // It belongs to the route — that is what keeps it in the page with both
+  // ends of the transition to animate between — but it is not showing.
+  assert.equal(hasBottomNav("/items/abc123"), true);
+  assert.equal(bottomNavOpen("/items/abc123"), false);
   assert.equal(isPublicRoute("/items/abc123"), false);
+});
+
+// Nothing to slide out of the way on a path the bar never belonged to, so
+// neither answer may claim it is merely hidden there.
+test("where the bar has no place, it is absent rather than tucked away", () => {
+  for (const path of ["/login", "/offline", "/onboarding"]) {
+    assert.equal(hasBottomNav(path), false, path);
+    assert.equal(bottomNavOpen(path), false, path);
+  }
 });
