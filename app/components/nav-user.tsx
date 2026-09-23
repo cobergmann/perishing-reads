@@ -32,13 +32,20 @@ export type ProfileMenuProps = {
 // scroll underneath it. The safe-area padding matters on iOS, where
 // viewportFit: "cover" puts the top of the page behind the status bar.
 //
-// The reader page has its own header (title, author) and the bottom tab
-// bar's Library tab already gets you back out — the top nav above it is
-// pure duplication while reading on a screen that's short on vertical space
-// to begin with, so below sm: the nav row gives way to a slim bar carrying
-// the reading status instead. Desktop always shows the nav row: there's no
-// bottom tab bar to fall back on there, and the extra row doesn't compete
-// with anything for space the way it does on mobile.
+// The reader page has its own header (title, author), so the full nav row
+// above it is duplication while reading on a screen that's short on
+// vertical space to begin with: below sm: it gives way to a slim bar
+// carrying the reading status and one way out. Desktop always shows the nav
+// row — there's no bottom tab bar to fall back on there, and the extra row
+// doesn't compete with anything for space the way it does on mobile.
+//
+// That way out is deliberately not left to the bottom tab bar. The bar is
+// the last row of a shell sized to the viewport, so anything that makes the
+// shell taller than the screen takes it away entirely — which is what an
+// iOS Safari that misreports the viewport height does (see globals.css),
+// and it leaves a reader in an article with no navigation at all. A link at
+// the top of the reader can't be lost that way: the header is the one row
+// that is on screen whatever the shell's height turns out to be.
 export function HeaderShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const reading = pathname.startsWith("/items/");
@@ -48,10 +55,21 @@ export function HeaderShell({ children }: { children: React.ReactNode }) {
       <div className={reading ? "hidden sm:block" : undefined}>{children}</div>
       {reading && (
         <>
-          <div
-            id={READER_STATUS_SLOT_ID}
-            className="flex h-11 items-center justify-end gap-4 px-6 sm:hidden"
-          />
+          <div className="flex h-11 items-center justify-between gap-4 px-6 sm:hidden">
+            <OfflineLink
+              href="/"
+              className="-ml-2 flex h-full items-center gap-1 px-2 text-sm text-muted hover:text-foreground"
+            >
+              <span aria-hidden>&lsaquo;</span> Library
+            </OfflineLink>
+            {/* Left empty for ProgressTracker to portal into. It is a node
+                of its own rather than this row itself, so React never has
+                to reconcile the portal's children against the link's. */}
+            <div
+              id={READER_STATUS_SLOT_ID}
+              className="flex items-center gap-4"
+            />
+          </div>
           {/* Reserved whether or not anything fills it — a PDF has no
               scroll-depth progress, and the bar can be hidden — so the
               header doesn't change height under the reader. */}
