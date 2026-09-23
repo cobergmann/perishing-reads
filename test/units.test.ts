@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { validateUsername } from "@/lib/username";
 import { highlightAnchorId, highlightHref } from "@/lib/highlight-anchor";
-import { extractFromText } from "@/lib/ingestion";
+import { extractFromText, extractReadableArticle } from "@/lib/ingestion";
 import { clamp } from "@/lib/clamp";
 import { stringParam } from "@/lib/search-params";
 import { SOURCE_LABELS, SOURCE_OPTIONS, SOURCE_VALUES } from "@/lib/sources";
@@ -103,4 +103,66 @@ test("a name that sanitises away still produces a usable object path", () => {
 
 test("two uploads of the same name do not collide", () => {
   assert.notEqual(pdfObjectPath("u", "a.pdf"), pdfObjectPath("u", "a.pdf"));
+});
+
+// --- Pages written in legacy inline markup ---------------------------------
+//
+// Readability assembles <br><br>-separated prose into paragraphs, but stops at
+// the first child it does not count as phrasing content, and its phrasing list
+// omits <u>, <font> and the other legacy presentational tags. A page that
+// wraps its link text in one of those — the house style of a whole generation
+// of hand-written pages — therefore had each such paragraph cut off at its
+// first link, losing the link and the rest of the sentence.
+
+// Enough prose either side to clear Readability's character threshold, in the
+// same shape those pages use: one <font> block, paragraphs split by <br><br>,
+// link text wrapped in <u>.
+function legacyPage(body: string): string {
+  const filler =
+    "The argument here is set out at some length so that the extractor has " +
+    "a genuine article to work with rather than a fragment, because a short " +
+    "page is discarded before any of the paragraph assembly under test runs.";
+  return `<html><body><table><tr><td><font size="2">
+    ${filler}<br /><br />${body}<br /><br />${filler}
+  </font></td></tr></table></body></html>`;
+}
+
+test("a sentence is not cut off at a link wrapped in legacy markup", async () => {
+  const { content } = await extractReadableArticle(
+    legacyPage('Autonomy means not being <a href="x.html"><u>slowed down</u></a> by anyone.'),
+    "https://example.com/a.html",
+  );
+  assert.match(content, /Autonomy means not being slowed down by anyone\./);
+});
+
+test("the link inside legacy markup survives as a link span", async () => {
+  const { content, formatting } = await extractReadableArticle(
+    legacyPage('Autonomy means not being <a href="x.html"><u>slowed down</u></a> by anyone.'),
+    "https://example.com/a.html",
+  );
+  const link = formatting!.spans.find((s) => s.type === "link");
+  assert.equal(content.slice(link!.start, link!.end), "slowed down");
+  assert.equal(link!.href, "x.html");
+});
+
+test("a footnote marker wrapped in <font> does not truncate its paragraph", async () => {
+  const { content } = await extractReadableArticle(
+    legacyPage('That is the whole of it. <a href="#f1n"><font color="#dddddd">[1]</font></a>'),
+    "https://example.com/a.html",
+  );
+  assert.match(content, /That is the whole of it\. \[1\]/);
+});
+
+test("every link on a legacy page keeps its paragraph intact", async () => {
+  const { content } = await extractReadableArticle(
+    legacyPage(
+      'One <a href="a.html"><u>first</u></a> and done.<br /><br />' +
+        'Two <a href="b.html"><u>second</u></a> and done.<br /><br />' +
+        'Three <a href="c.html"><u>third</u></a> and done.',
+    ),
+    "https://example.com/a.html",
+  );
+  for (const [n, word] of [["One", "first"], ["Two", "second"], ["Three", "third"]]) {
+    assert.match(content, new RegExp(`${n} ${word} and done\\.`));
+  }
 });
