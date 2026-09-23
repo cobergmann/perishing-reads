@@ -3,7 +3,8 @@ import { Inter, Source_Serif_4 } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { Nav } from "./components/nav";
-import { NavIdentity, MobileNavGate } from "./components/nav-identity";
+import { NavIdentity } from "./components/nav-identity";
+import { MobileNav } from "./components/mobile-nav";
 import { ServiceWorker } from "./components/service-worker";
 import { SCROLL_ROOT_ID } from "@/lib/scroll-root";
 import "./globals.css";
@@ -79,7 +80,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             {children}
           </div>
         </main>
-        <MobileNavGate />
+        <MobileNav />
         <ServiceWorker />
         <Analytics />
         <SpeedInsights />

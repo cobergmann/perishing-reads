@@ -2,6 +2,7 @@
 
 import { OfflineLink } from "./offline-link";
 import { usePathname } from "next/navigation";
+import { hasBottomNav } from "@/lib/routes";
 
 const SIDE_TABS = [
   { href: "/", label: "Library" },
@@ -18,6 +19,11 @@ const SIDE_TABS = [
 // mid-scroll the way iOS leaves fixed elements behind.
 export function MobileNav() {
   const pathname = usePathname();
+
+  // Whether anybody is signed in is not asked here, and deliberately: the
+  // route already answers it (see lib/routes.ts). Asking the browser instead
+  // is what used to make the bar vanish outright.
+  if (!hasBottomNav(pathname)) return null;
 
   return (
     <nav
@@ -66,14 +72,5 @@ function SideTab({
     >
       {label}
     </OfflineLink>
-  );
-}
-
-export function MobileNavFallback() {
-  return (
-    <div
-      className="relative z-30 h-14 shrink-0 border-t border-border bg-background pb-[env(safe-area-inset-bottom)] sm:hidden"
-      aria-hidden
-    />
   );
 }
