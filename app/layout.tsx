@@ -3,7 +3,8 @@ import { Inter, Source_Serif_4 } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { Nav } from "./components/nav";
-import { NavIdentity, MobileNavGate } from "./components/nav-identity";
+import { NavIdentity } from "./components/nav-identity";
+import { MobileNav } from "./components/mobile-nav";
 import { ServiceWorker } from "./components/service-worker";
 import { SCROLL_ROOT_ID } from "@/lib/scroll-root";
 import "./globals.css";
@@ -67,7 +68,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       {/* The viewport-height column described in lib/scroll-root.ts: the
           header and the tab bar are fixed chrome by virtue of never moving,
           and <main> is the only thing that scrolls. */}
-      <body className="flex h-full flex-col overflow-hidden">
+      {/* `relative` is what the tab bar positions against on its way out:
+          it leaves the column to give the scroller its full height in one
+          frame, and needs the body's bottom edge to sit at while it slides
+          (see .bottom-nav in globals.css). */}
+      <body className="relative flex h-full flex-col overflow-hidden">
         <Nav>
           <NavIdentity />
         </Nav>
@@ -79,7 +84,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             {children}
           </div>
         </main>
-        <MobileNavGate />
+        <MobileNav />
         <ServiceWorker />
         <Analytics />
         <SpeedInsights />

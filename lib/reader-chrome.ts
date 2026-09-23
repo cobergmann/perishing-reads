@@ -8,9 +8,11 @@
 // the status bar: the bar is a real row in the header, so it takes up its
 // own space and the scroller starts below it.
 
-// A fixed-height row below sm:, where the top nav hides itself while
-// reading. Holds the percentage and Reset, which used to float over the
-// article text.
+// The status cluster — the percentage and Reset, which used to float over
+// the article text — at the right of the slim row the header shows below
+// sm:, where the top nav hides itself while reading. The row's other half
+// is the way back to the library, and belongs to the header rather than to
+// this portal (see nav-user.tsx).
 export const READER_STATUS_SLOT_ID = "reader-status";
 
 // The 3px track along the header's bottom edge.

@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { profileExists } from "@/lib/profile";
+import { isPublicRoute } from "@/lib/routes";
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
@@ -33,12 +34,9 @@ export async function updateSession(request: NextRequest) {
   const claims = data?.claims;
 
   const pathname = request.nextUrl.pathname;
-  const isPublicRoute =
-    pathname.startsWith("/login") ||
-    pathname.startsWith("/signup") ||
-    pathname.startsWith("/auth");
+  const isPublic = isPublicRoute(pathname);
 
-  if (!claims && !isPublicRoute) {
+  if (!claims && !isPublic) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     return NextResponse.redirect(url);
@@ -50,7 +48,7 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  if (claims && !isPublicRoute && pathname !== "/onboarding") {
+  if (claims && !isPublic && pathname !== "/onboarding") {
     if (!(await profileExists(claims.sub as string))) {
       const url = request.nextUrl.clone();
       url.pathname = "/onboarding";

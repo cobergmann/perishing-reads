@@ -559,11 +559,15 @@ differs.
   long *you* will take over it. A scanned PDF has no word count, so it gets
   no estimate at all.
 - **PDF highlighting isn't tuned for mobile** yet, though PDFs do render.
-- **Mobile browser chrome stays put while reading.** The header, the progress
-  bar and the bottom tab bar are a fixed shell around one scrolling pane, so
-  they can't drift mid-scroll the way iOS moves `position: fixed` elements.
-  The cost is that the page itself never scrolls, so Safari's address bar no
-  longer collapses out of the way as you read.
+- **Mobile browser chrome stays put while reading.** The header and the
+  progress bar are a fixed shell around one scrolling pane, so they can't
+  drift mid-scroll the way iOS moves `position: fixed` elements. The cost is
+  that the page itself never scrolls, so Safari's address bar no longer
+  collapses out of the way as you read.
+- **An article has no bottom tab bar.** Everywhere else on a phone, Library,
+  Add and Highlights sit in a bar along the bottom; reading gives that room
+  back to the text and offers one **‹ Library** link in the header instead.
+  Getting from an article to Highlights is therefore two taps, not one.
 - **X (Twitter) URLs** are JS-rendered and block server-side scraping; use
   **Paste text** for tweets. Headless-browser import was tried and removed —
   it doesn't run on Vercel.

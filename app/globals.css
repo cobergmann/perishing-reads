@@ -61,15 +61,68 @@
  * so the browser has no page scroll to hide its toolbars on and the chrome
  * above and below the scroller stays exactly where it is drawn.
  *
- * 100dvh over 100vh: with no page scroll the toolbars never collapse, so
- * the dynamic height is stable, and it is the height actually on screen
- * (100vh on iOS is the taller toolbars-collapsed height, which would push
- * the bottom tab bar off the screen). */
+ * 100svh, not 100vh and not 100dvh. With no page scroll the toolbars can
+ * never collapse, so the small viewport — the height with the toolbars
+ * showing — is always the height actually on screen, and it is the only one
+ * of the three defined that way. 100vh is the toolbars-collapsed height, and
+ * 100dvh is whatever the browser reports the current state to be, which iOS
+ * Safari gets wrong on a page it cannot scroll: it answers with the
+ * collapsed height it would have if the toolbars could retract. Both
+ * overshoot by the height of Safari's own bottom toolbar, and both push the
+ * bottom tab bar off the screen with it — leaving a reader in an article
+ * with no way back to the library, since the top nav is hidden while
+ * reading. An installed PWA has no toolbars at all, so there the three units
+ * are the same number and nothing about it changes. */
 html {
   height: 100%;
-  height: 100dvh;
+  height: 100svh;
   overflow: hidden;
   overscroll-behavior: none;
+}
+
+/* The bottom tab bar, and how it leaves.
+ *
+ * Opening an article takes the bar away — reading gives the bottom of the
+ * screen back to the text (see lib/routes.ts). Removing it from the page
+ * outright was abrupt, so it slides down past the bottom edge instead.
+ *
+ * The slide is a transform, and nothing else. The bar leaves the column in
+ * the same frame the route changes — `position: absolute` takes it out of
+ * flow, so the scroller is already its full final height before the article
+ * has painted, and the reader is put back where they stopped immediately.
+ * Animating the row's height instead would have looked the same and cost
+ * exactly that: the scroll position is worked out from the scroller's own
+ * height, so a height still arriving over a fifth of a second is a fifth of
+ * a second of the app visibly hesitating before it jumps into position.
+ *
+ * `bottom: 0` leaves it where it already was, against the bottom of body,
+ * which is why the switch out of flow is invisible and the transform has
+ * somewhere to start from. It then travels its own height plus 1.5rem: the
+ * extra is for the raised + button, which overhangs the bar's top edge by
+ * 1.25rem and would otherwise stay poking above the bottom of the screen.
+ * body's overflow:hidden does the clipping, so the bar needs no overflow of
+ * its own — which matters, since any would cut that same button off.
+ *
+ * The height is stated rather than left to the content, so both states
+ * measure the same: 3.5rem of tabs, the 1px top border, and the home
+ * indicator's inset, which is padding on the bar itself. */
+.bottom-nav {
+  --bottom-nav-height: calc(3.5rem + 1px + env(safe-area-inset-bottom));
+  height: var(--bottom-nav-height);
+  transition: transform 220ms ease-out;
+}
+
+.bottom-nav[data-open="false"] {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  transform: translateY(calc(100% + 1.5rem));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bottom-nav {
+    transition: none;
+  }
 }
 
 /* Anything scrolled to by fragment or by scrollIntoView comes to rest at

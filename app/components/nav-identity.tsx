@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { isPublicRoute } from "@/lib/routes";
 import { useEffect, useState } from "react";
 import { getNavIdentity, type NavIdentity } from "@/app/auth/identity";
 import { currentAccountId } from "@/lib/supabase/client";
 import { readIdentity, saveIdentity } from "@/lib/local/store";
 import { sweepOtherAccounts } from "@/lib/local/device";
 import { NavLinks, ProfileMenu } from "./nav-user";
-import { MobileNav, MobileNavFallback } from "./mobile-nav";
+
 
 // Who the header says you are, decided in the browser rather than on the
 // server.
@@ -110,10 +112,22 @@ function AvatarPlaceholder() {
 
 export function NavIdentity() {
   const state = useAccount();
+  const pathname = usePathname();
 
   if (state.status === "unknown") return <AvatarPlaceholder />;
 
   if (state.status === "signedOut") {
+    // Only where being signed out is possible. Everywhere else the proxy has
+    // already turned a request without a session into a redirect to /login
+    // (see lib/routes.ts), so this page existing is itself proof of one, and
+    // a browser-side lookup coming back empty means the lookup failed — a
+    // cookie rotated under it, a restored page asking before the session was
+    // there. Offering "Sign in" then is the app contradicting itself, on top
+    // of a reader's own library, and the link goes to a /login that bounces
+    // straight back. The placeholder says the name is not known yet, which is
+    // the truth.
+    if (!isPublicRoute(pathname)) return <AvatarPlaceholder />;
+
     return (
       <Link
         href="/login"
@@ -142,21 +156,4 @@ export function NavIdentity() {
       <ProfileMenu userId={state.userId} {...state.identity} />
     </>
   );
-}
-
-// The bottom tab bar, shown only to someone signed in. Gated here rather than
-// on the server for the same reason as everything above: "is anybody signed
-// in" is itself something the HTML should not answer, since the answer would
-// be cached along with it.
-export function MobileNavGate() {
-  // Only needs to know that somebody is signed in, so it reads the id and
-  // stops there — asking for the identity here as well would put a second
-  // round trip on every page for a bar that shows no name.
-  const userId = useAccountId();
-  // The bar's height is held while that resolves, exactly as the Suspense
-  // fallback it replaces did. Without it the bar pops in a frame late and
-  // shoves the article up under the reader's thumb.
-  if (userId === undefined) return <MobileNavFallback />;
-  if (!userId) return null;
-  return <MobileNav />;
 }
