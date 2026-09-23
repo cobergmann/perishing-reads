@@ -4,12 +4,16 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { isPublicRoute } from "@/lib/routes";
 import { useEffect, useState } from "react";
-import { getNavIdentity, type NavIdentity } from "@/app/auth/identity";
+import { getNavIdentity } from "@/app/auth/identity";
 import { currentAccountId } from "@/lib/supabase/client";
 import { readIdentity, saveIdentity } from "@/lib/local/store";
 import { sweepOtherAccounts } from "@/lib/local/device";
+import {
+  accountState,
+  type AccountState,
+  type ResolvedAccount,
+} from "@/lib/nav-account";
 import { NavLinks, ProfileMenu } from "./nav-user";
-
 
 // Who the header says you are, decided in the browser rather than on the
 // server.
@@ -26,16 +30,35 @@ import { NavLinks, ProfileMenu } from "./nav-user";
 // sees their own initials immediately, and so the header still knows them
 // with no network at all.
 
-type State =
-  | { status: "unknown" }
-  | { status: "signedOut" }
-  | { status: "signedIn"; userId: string; identity: NavIdentity | null };
-
 /**
  * Just whether anybody is signed in, and who. Reads storage rather than the
  * network, so it costs nothing and answers offline.
+ *
+ * Re-read on every navigation, because signing in does not remount this.
+ * Sign-in, sign-up and sign-out all happen in server actions that end in a
+ * `redirect`, and that redirect is a client-side navigation: the layout — and
+ * this component with it — stays mounted across it. Resolved once on mount,
+ * the header would keep the answer it got on the sign-in page. A browser that
+ * has been signed in here before hides this, since the answer it kept is
+ * already the right one; a browser that has not — a fresh profile, incognito,
+ * a preview deployment — is left with no name in the header at all until the
+ * page is reloaded by hand.
+ *
+ * Watching the Supabase client instead would not catch it. The session was
+ * created on the server and arrived as a cookie on the action's response;
+ * nothing in the browser observes that write, so no auth-state event is
+ * emitted for it. A navigation is the one thing that reliably does happen,
+ * and `getSession` re-reads the cookie on every call rather than trusting a
+ * session it already holds, so the answer is current in both directions —
+ * signing in and signing out.
+ *
+ * It is also the retry a lookup that comes back empty never had. The tab bar
+ * stopped asking this question for that reason (see lib/routes.ts); the name
+ * in the header has to ask it, since a path is not somebody's name, so here
+ * the answer is re-fetched rather than relied on first time.
  */
 function useAccountId(): string | null | undefined {
+  const pathname = usePathname();
   const [userId, setUserId] = useState<string | null | undefined>(undefined);
 
   useEffect(() => {
@@ -46,15 +69,17 @@ function useAccountId(): string | null | undefined {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [pathname]);
 
   return userId;
 }
 
-function useAccount(): State {
+function useAccount(): AccountState {
   const userId = useAccountId();
-  const [identity, setIdentity] = useState<NavIdentity | null>(null);
-  const [signedOut, setSignedOut] = useState(false);
+  // Tagged with the account it describes rather than held loose, so the
+  // previous reader's name and the previous reader's "signed out" cannot
+  // outlive the id they were fetched for — see lib/nav-account.ts.
+  const [resolved, setResolved] = useState<ResolvedAccount | null>(null);
 
   useEffect(() => {
     if (!userId) return;
@@ -70,7 +95,7 @@ function useAccount(): State {
     (async () => {
       const stored = await readIdentity(userId);
       if (cancelled) return;
-      if (stored) setIdentity(stored);
+      if (stored) setResolved({ userId, identity: stored, ended: false });
 
       try {
         const fresh = await getNavIdentity();
@@ -78,12 +103,12 @@ function useAccount(): State {
         if (!fresh) {
           // The session ended while the page was open. Whatever is stored
           // belongs to an account that is no longer signed in here.
-          setSignedOut(true);
+          setResolved({ userId, identity: null, ended: true });
           return;
         }
         await saveIdentity(userId, fresh);
         if (cancelled) return;
-        setIdentity(fresh);
+        setResolved({ userId, identity: fresh, ended: false });
       } catch {
         // No network. The stored identity, if there was one, stands.
       }
@@ -94,9 +119,7 @@ function useAccount(): State {
     };
   }, [userId]);
 
-  if (userId === undefined) return { status: "unknown" };
-  if (!userId || signedOut) return { status: "signedOut" };
-  return { status: "signedIn", userId, identity };
+  return accountState(userId, resolved);
 }
 
 // Same height and shape as the avatar it becomes, so resolving the account
