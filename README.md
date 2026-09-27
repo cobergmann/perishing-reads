@@ -15,7 +15,9 @@ a blog post sit in the same list.
 
 - **URL** — fetched and reduced to readable content with
   `@mozilla/readability`, preserving inline images and author formatting
-  (bold, italic, links, headings, blockquotes).
+  (bold, italic, links, headings, blockquotes). **X Articles** come in this
+  way too, from either the `/status/` link or the `/article/` one; ordinary
+  posts don't (see *Known limitations*).
 - **PDF upload** — stored and rendered as real pages (see below).
 - **Paste text** — for anything that can't be fetched, including tweets.
 
@@ -568,9 +570,19 @@ differs.
   Add and Highlights sit in a bar along the bottom; reading gives that room
   back to the text and offers one **‹ Library** link in the header instead.
   Getting from an article to Highlights is therefore two taps, not one.
-- **X (Twitter) URLs** are JS-rendered and block server-side scraping; use
-  **Paste text** for tweets. Headless-browser import was tried and removed —
-  it doesn't run on Vercel.
+- **Only X's long-form Articles can be imported, not ordinary posts.** X
+  server-renders both, so a plain fetch reaches either without a login, a
+  token or a browser — but a post is a few dozen words standing against a
+  page of sign-in prompts and replies, and Readability scores the chrome
+  higher, so importing one would save "Log in or sign up for X". A link to a
+  post is refused with a message pointing at **Paste text** instead. An
+  Article is recognised by the schema.org microdata X wraps it in, and
+  checked against the word count X declares there, so a partial extraction
+  is refused rather than saved looking complete.
+- **An `x.com/i/article/…` link can't be imported**, though `/status/` and
+  `/article/` links can. That is the form `t.co` redirects to, and X answers
+  it with a 404 for anyone not logged in — there is no username in the URL to
+  reach the readable form by. Open it in X and copy the link from the post.
 - **Kindle e-books** can't be pulled in for in-app reading (DRM). Importing
   Kindle highlights from `My Clippings.txt` is a natural future addition, not
   built yet.

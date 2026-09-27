@@ -2,7 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { validateUsername } from "@/lib/username";
 import { highlightAnchorId, highlightHref } from "@/lib/highlight-anchor";
-import { extractFromText, extractReadableArticle } from "@/lib/ingestion";
+import {
+  extractFromText,
+  extractReadableArticle,
+  extractXArticle,
+} from "@/lib/ingestion";
 import { clamp } from "@/lib/clamp";
 import { stringParam } from "@/lib/search-params";
 import { SOURCE_LABELS, SOURCE_OPTIONS, SOURCE_VALUES } from "@/lib/sources";
@@ -165,4 +169,146 @@ test("every link on a legacy page keeps its paragraph intact", async () => {
   for (const [n, word] of [["One", "first"], ["Two", "second"], ["Three", "third"]]) {
     assert.match(content, new RegExp(`${n} ${word} and done\\.`));
   }
+});
+
+// X's own markup, reduced to the parts the extractor depends on: the
+// schema.org wrapper it identifies an Article by, the headline and author it
+// takes the title and byline from, the length it checks itself against, and
+// the sign-in panel and reply column it has to leave behind. The attribute
+// spelling is X's: React renders `itemProp`, not `itemprop`, and linkedom
+// keeps it that way.
+function xArticlePage({
+  body,
+  declaredWords,
+  itemprop = "itemProp",
+}: {
+  body: string;
+  declaredWords?: number;
+  itemprop?: string;
+}): string {
+  const chrome = `
+    <div><span>Log in</span><span>Sign up</span>
+      <h2>Log in or sign up for X</h2>
+      <p>See what's happening and join the conversation.</p>
+      <p>Continue with phone</p><p>Log in with username or email</p>
+    </div>`;
+  const replies = `
+    <ul>
+      <li><article><p>@thedankoe I can't wait to bookmark this and then never read it.</p></article></li>
+      <li><article><p>@thedankoe A step ahead of you lol</p></article></li>
+    </ul>`;
+  const declared =
+    declaredWords === undefined
+      ? ""
+      : `<meta ${itemprop}="wordCount" content="${declaredWords}"/>`;
+  return `<html><head><title>DAN KOE on X: "https://t.co/0XEnmV18FZ" / X</title></head>
+    <body>${chrome}
+      <div ${itemprop === "itemProp" ? "itemScope" : "itemscope"}=""
+           ${itemprop === "itemProp" ? "itemType" : "itemtype"}="https://schema.org/Article">
+        ${declared}
+        <img ${itemprop}="image" alt="Article cover image" src="https://pbs.twimg.com/media/cover.jpg"/>
+        <h1 ${itemprop}="headline">The Art Of Strategic Thinking</h1>
+        <span class="sr-only" ${itemprop}="author publisher">
+          <link ${itemprop}="url" href="https://x.com/thedankoe"/>
+          <span ${itemprop}="name">DAN KOE</span>
+        </span>
+        <div><span>188</span><span>1.2K</span><span>9.7K</span><span>21K</span></div>
+        <div>${body}</div>
+      </div>
+      ${replies}
+    </body></html>`;
+}
+
+// Long enough that Readability keeps the Article rather than discarding the
+// page as a fragment, and long enough to outweigh the chrome around it.
+const X_PROSE = Array.from(
+  { length: 8 },
+  (_, i) =>
+    `<p>Paragraph ${i + 1}. Strategy is getting yourself into a superior ` +
+    `position, while at the same time making sure your opponent is in a ` +
+    `worse one, move by move, until the gap is wide enough that tactics ` +
+    `start appearing on their own without being reached for.</p>`,
+).join("");
+
+const X_URL = "https://x.com/thedankoe/status/2086197754452377955";
+
+test("an X Article takes its title and byline from the microdata, not the tab title", async () => {
+  const { title, byline } = await extractXArticle(
+    xArticlePage({ body: X_PROSE }),
+    X_URL,
+  );
+  assert.equal(title, "The Art Of Strategic Thinking");
+  assert.equal(byline, "DAN KOE");
+});
+
+test("X's lowercase microdata spelling is read the same as React's camelCase", async () => {
+  const { title, byline } = await extractXArticle(
+    xArticlePage({ body: X_PROSE, itemprop: "itemprop" }),
+    X_URL,
+  );
+  assert.equal(title, "The Art Of Strategic Thinking");
+  assert.equal(byline, "DAN KOE");
+});
+
+test("the sign-in panel and the replies are left out of an imported Article", async () => {
+  const { content } = await extractXArticle(xArticlePage({ body: X_PROSE }), X_URL);
+  assert.match(content, /Strategy is getting yourself into a superior position/);
+  assert.doesNotMatch(content, /Log in or sign up/);
+  assert.doesNotMatch(content, /never read it/);
+  assert.doesNotMatch(content, /A step ahead of you/);
+});
+
+test("an X post that is not an Article is refused rather than imported as chrome", async () => {
+  await assert.rejects(
+    extractXArticle(
+      `<html><head><title>Xenomayo on X</title></head><body>
+        <div><h2>Log in or sign up for X</h2>
+        <p>See what's happening and join the conversation.</p>
+        <p>Continue with phone</p><p>Log in with username or email</p>
+        <p>Relevant people</p></div>
+        <article><p>I can't wait to bookmark this and then never read it.</p></article>
+      </body></html>`,
+      "https://x.com/i/status/2086299599606857733",
+    ),
+    /post rather than an Article/,
+  );
+});
+
+test("an Article that came through only in part is refused, not saved short", async () => {
+  await assert.rejects(
+    extractXArticle(xArticlePage({ body: X_PROSE, declaredWords: 5000 }), X_URL),
+    /Only part of that X Article came through/,
+  );
+});
+
+test("an Article whose length matches what X declared is accepted", async () => {
+  const { content } = await extractXArticle(
+    xArticlePage({ body: X_PROSE, declaredWords: 300 }),
+    X_URL,
+  );
+  assert.match(content, /Paragraph 1\./);
+});
+
+test("headings, blockquotes and marks survive X's Article markup", async () => {
+  const { content, formatting } = await extractXArticle(
+    xArticlePage({
+      body:
+        X_PROSE +
+        "<h3>The nine traits of a master strategist</h3>" +
+        "<blockquote><p>Tactics flow from a superior position.</p></blockquote>" +
+        '<p>It is <b>position</b> that matters, not <i>motion</i>, as ' +
+        '<a href="https://example.com/fischer">Fischer</a> had it.</p>',
+    }),
+    X_URL,
+  );
+  const types = formatting!.blocks.map((b) => b.type);
+  assert.ok(types.includes("heading3"), `expected a heading3, got ${types.join(", ")}`);
+  assert.ok(types.includes("blockquote"), `expected a blockquote, got ${types.join(", ")}`);
+  const kinds = formatting!.spans.map((s) => s.type);
+  for (const kind of ["bold", "italic", "link"]) {
+    assert.ok(kinds.includes(kind as "bold"), `expected a ${kind} span`);
+  }
+  const link = formatting!.spans.find((s) => s.type === "link");
+  assert.equal(content.slice(link!.start, link!.end), "Fischer");
+  assert.equal(link!.href, "https://example.com/fischer");
 });
