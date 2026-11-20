@@ -14,7 +14,8 @@
     "typecheck:sw": "tsc --noEmit -p tsconfig.sw.json",
     "db:seed": "tsx prisma/seed.ts",
     "check:pdf-text": "node --import tsx --test \"test/pdf-text.test.ts\"",
-    "postinstall": "prisma generate && node scripts/copy-pdf-worker.mjs"
+    "postinstall": "prisma generate && node scripts/copy-pdf-worker.mjs",
+    "clean": "rm -rf .next tsconfig.tsbuildinfo tsconfig.sw.tsbuildinfo"
   },
   "dependencies": {
     "@mozilla/readability": "^0.6.0",

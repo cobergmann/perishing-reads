@@ -346,6 +346,24 @@ fonts, cmaps, wasm) into `public/pdfjs/`, which is gitignored. They're copied
 rather than committed so they can't drift from the installed `pdfjs-dist`
 version — a worker from a different version fails at runtime.
 
+### Reclaiming disk space
+
+```bash
+npm run clean
+```
+
+A working checkout runs to around 1.5 GB, and most of the growth is not
+`node_modules` (about 890 MB, nearly all of it Next, Prisma and pdf.js) but
+`.next`, which reached 584 MB here before it was first cleared. Roughly 80% of
+that was Turbopack's incremental compile cache, split across `.next/dev/cache`
+and `.next/cache/turbopack`. The cache is never pruned on its own and it keeps
+a dev build and a production build side by side, so it only grows.
+
+`npm run clean` removes `.next` and the `tsbuildinfo` files. Everything it
+deletes is gitignored and rebuilt on the next `npm run dev` or `npm run
+build`, at the cost of one cold startup, so it is safe to run whenever the
+project has been sitting idle. Don't run it while a dev server is up.
+
 ### Checks
 
 ```bash
