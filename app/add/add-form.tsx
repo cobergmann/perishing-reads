@@ -26,12 +26,13 @@ import {
   extractPdfText,
   openPdfFromData,
 } from "@/lib/pdf-client";
+import { TagPicker } from "@/app/components/tag-picker";
 import {
+  commitDraftTag,
   EMPTY_TAG_SELECTION,
-  TagPicker,
+  type TagOption,
   type TagSelection,
-} from "@/app/components/tag-picker";
-import type { TagOption } from "@/lib/tags";
+} from "@/lib/tags";
 
 type Method = "url" | "pdf" | "text";
 
@@ -49,14 +50,13 @@ function parseAuthorNames(input: string): string[] {
   return [...new Set(input.split(",").map((a) => a.trim()).filter(Boolean))];
 }
 
-function guessSource(method: Method, url: string): SourceType {
-  if (method === "pdf") return "PDF";
-  if (method === "url") {
-    const lower = url.toLowerCase();
-    if (lower.includes("substack.com")) return "SUBSTACK";
-    if (lower.includes("x.com") || lower.includes("twitter.com")) return "X";
-  }
-  return "ARTICLE";
+// A first guess at what kind of thing this is, corrected on the review
+// screen. It no longer reads the host: the categories are about the form of
+// a document and a URL does not say whether what is at the end of it is an
+// article, an essay or a transcript. Article is the answer that is right
+// most of the time and cheapest to correct when it isn't.
+function guessSource(method: Method): SourceType {
+  return method === "pdf" ? "PDF" : "ARTICLE";
 }
 
 type PdfUpload = { storagePath: string; pageCount: number; hasText: boolean };
@@ -88,9 +88,13 @@ export function AddForm({ tags }: { tags: TagOption[] }) {
 
   // Kept outside `review` because that object is rebuilt wholesale by each
   // extraction, and tags chosen for a piece should survive going Back to fix
-  // the URL and coming forward again.
+  // the URL and coming forward again. The half-typed name in the picker's
+  // field is kept here as well, for both that reason and because saving has
+  // to be able to reach it.
   const [tagSelection, setTagSelection] =
     useState<TagSelection>(EMPTY_TAG_SELECTION);
+  const [tagDraft, setTagDraft] = useState("");
+  const [tagError, setTagError] = useState<string | null>(null);
 
   // A PDF never reaches a Server Action as bytes. It's parsed here in the
   // browser (pdf.js is the only thing that can render it anyway, and having
@@ -181,7 +185,7 @@ export function AddForm({ tags }: { tags: TagOption[] }) {
       setReview({
         title: result.result.title,
         authors: result.result.byline?.replace(/^by\s+/i, "") ?? "",
-        source: guessSource(method, url),
+        source: guessSource(method),
         sourceUrl: method === "url" ? url : null,
         content: result.result.content,
         formatting: result.result.formatting,
@@ -200,6 +204,23 @@ export function AddForm({ tags }: { tags: TagOption[] }) {
       authorInputRef.current?.focus();
       return;
     }
+
+    // A name left in the tag field counts as a tag. It is sitting on screen
+    // next to a button that says "Save & start reading", so saving without
+    // it would be the app discarding something the reader can see they
+    // typed. Pressing Add is a convenience, not the commitment.
+    const committed = commitDraftTag(tags, tagSelection, tagDraft);
+    if (!committed.ok) {
+      // Whatever is wrong with that name has to be fixed before the item can
+      // be saved, rather than the tag being dropped to let the save through.
+      setTagError(committed.error);
+      return;
+    }
+    const tagging = committed.selection;
+    setTagSelection(tagging);
+    setTagDraft("");
+    setTagError(null);
+
     setError(null);
     startSaving(async () => {
       try {
@@ -212,8 +233,8 @@ export function AddForm({ tags }: { tags: TagOption[] }) {
           formatting: review.formatting,
           storagePath: review.pdf?.storagePath ?? null,
           pageCount: review.pdf?.pageCount ?? null,
-          tagIds: tagSelection.tagIds,
-          newTagNames: tagSelection.newTagNames,
+          tagIds: tagging.tagIds,
+          newTagNames: tagging.newTagNames,
         });
       } catch (e) {
         unstable_rethrow(e);
@@ -331,6 +352,10 @@ export function AddForm({ tags }: { tags: TagOption[] }) {
             tags={tags}
             value={tagSelection}
             onChange={setTagSelection}
+            draft={tagDraft}
+            onDraftChange={setTagDraft}
+            error={tagError}
+            onError={setTagError}
             disabled={saving}
           />
         </div>

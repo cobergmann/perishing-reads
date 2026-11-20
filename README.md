@@ -23,7 +23,19 @@ a blog post sit in the same list.
 
 Every item needs an author before it can be saved; if there genuinely isn't
 one, tick **Unknown** rather than inventing something. Title, author, and
-source type are all editable on the review screen before saving.
+category are all editable on the review screen before saving.
+
+**Categories.** An item is an **Article**, an **Essay**, a **Transcript**, a
+**PDF**, or **Other**. These describe the *form* of a document, which is what
+changes how you read it: a transcript is skimmed for who said what, an essay
+is read through. They deliberately don't describe where it was published —
+Substack and X were categories here once and were the wrong cut, since a
+Substack post is an article and knowing which platform served it tells you
+nothing. **Book** went the same way: nothing in the app had a use for it.
+
+A URL no longer sets the category by its host. Everything that isn't a PDF
+arrives as **Article** and is corrected on the review screen, because the
+host doesn't say which of these a page is.
 
 **Tags.** The review screen also offers your own tags — a row of chips you
 tap, with a field for a name no tag exists for yet. Tags say *why* you are
@@ -34,16 +46,29 @@ author can be leisure reading and evidence for a memo.
 A tag is a label, not a folder. An item can carry several or none, and
 nothing is ever hidden because of one.
 
-Tag names are matched with case and spacing ignored, so "Robotics" typed
-today and "robotics" typed next week are one tag rather than two — the
-spelling you first used is the one shown. Typing the name of a tag you
-already have selects it instead of making a second.
+Tag names are lowercase — stored that way, not just compared that way. So
+"Robotics" typed today and "robotics" typed next week are one tag *and* one
+spelling, and the chip row isn't a mix of whatever case each tag happened to
+be typed in the first time. Surrounding space is dropped and runs of space
+inside collapse, so "Opportunity  B" and "opportunity b" are also one tag.
+Typing the name of a tag you already have selects it instead of making a
+second.
+
+Punctuation and accents are kept: folding those would merge tags you mean to
+keep apart, and that's the mistake you can't undo from the UI.
 
 The row shows eight tags, the ones you used most recently first, and then
 any you have made but not yet used — those would otherwise sink out of sight
 the moment you created them, which is exactly when you want them. **Show
 all** opens the rest. Anything you have already picked stays on screen when
 the row is collapsed, so what is about to be saved can always be checked.
+
+A name left sitting in the field counts. **Save & start reading** adds it
+and puts it on the item, exactly as pressing **Add** would have — a name
+typed but not added looks added, and losing it on save is a way to find out
+that chips are committed and fields aren't. The field says so while there's
+something in it. If that name can't be a tag — too long — the save stops
+and says why rather than dropping the tag to get itself through.
 
 Every library row shows the tags its item carries. That is deliberate rather
 than decorative: a missing or wrong tag is only ever noticed while scanning
@@ -102,11 +127,11 @@ button to press — the tag chips never had one, and a row where half the
 controls apply themselves and half wait for a button is a row where the
 button gets pressed out of doubt.
 
-There's no title search and no source filter. Both were there and both went:
-searching a library you already know the contents of means remembering the
-exact words of a title, and the source of something — Substack, PDF, a blog —
-is rarely why you're looking for it. Tags say why you were reading it, which
-is the question that actually gets asked.
+There's no title search and no category filter. Both were there and both
+went: searching a library you already know the contents of means remembering
+the exact words of a title, and what kind of thing something is — an article,
+a PDF, a transcript — is rarely why you're looking for it. Tags say why you
+were reading it, which is the question that actually gets asked.
 
 **Filtering by tag.** The library's filter row carries the same chips, and
 one click narrows to that tag. Eight are shown, most recently used first,
@@ -605,7 +630,7 @@ differs.
   Kindle highlights from `My Clippings.txt` is a natural future addition, not
   built yet.
 - **There's no way to search the library by title.** The search box was
-  removed along with the source filter: tags, the author dropdown and the
+  removed along with the category filter: tags, the author dropdown and the
   three shelves are what's left to narrow by. For a long back catalogue that
   isn't tagged yet, finding one specific article means scrolling.
 - **Tag management lives on the account page for now.** It sits under your

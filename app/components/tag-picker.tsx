@@ -2,24 +2,14 @@
 
 import { useMemo, useState } from "react";
 import {
-  displayTagName,
+  commitDraftTag,
   normalizeTagName,
-  validateTagName,
   visibleTagChips,
   VISIBLE_TAG_CHIPS,
   type TagOption,
+  type TagSelection,
 } from "@/lib/tags";
 import { LABEL } from "./ui";
-
-export type TagSelection = {
-  /** Existing tags the reader has picked. */
-  tagIds: string[];
-  /** Names typed here that no tag exists for yet. Created with the item, so
-   * abandoning the screen leaves nothing behind. */
-  newTagNames: string[];
-};
-
-export const EMPTY_TAG_SELECTION: TagSelection = { tagIds: [], newTagNames: [] };
 
 const CHIP_BASE =
   "border px-2.5 py-1 text-sm transition-colors disabled:opacity-50";
@@ -37,21 +27,34 @@ const CHIP_OFF = "border-border-strong hover:bg-black/[.03]";
  * the rest are behind "Show all". Anything selected stays visible whatever
  * the cut-off says, since a chip that vanished the moment it was collapsed
  * would make the selection impossible to check before saving.
+ *
+ * The half-typed name in the text field is the caller's state rather than
+ * this component's, because the caller is the one that knows when the item
+ * is being saved — and a name typed but not added has to go on the item at
+ * that moment rather than be thrown away with the screen. `error` is the
+ * caller's too, for the same reason: a save blocked by that name needs to
+ * put the message next to the field it is about.
  */
 export function TagPicker({
   tags,
   value,
   onChange,
+  draft,
+  onDraftChange,
+  error,
+  onError,
   disabled = false,
 }: {
   tags: TagOption[];
   value: TagSelection;
   onChange: (next: TagSelection) => void;
+  draft: string;
+  onDraftChange: (next: string) => void;
+  error: string | null;
+  onError: (next: string | null) => void;
   disabled?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const [draft, setDraft] = useState("");
-  const [draftError, setDraftError] = useState<string | null>(null);
 
   const selectedIds = useMemo(() => new Set(value.tagIds), [value.tagIds]);
 
@@ -77,35 +80,14 @@ export function TagPicker({
   }
 
   function addDraft() {
-    const problem = validateTagName(draft);
-    if (problem) {
-      setDraftError(problem);
+    const result = commitDraftTag(tags, value, draft);
+    if (!result.ok) {
+      onError(result.error);
       return;
     }
-
-    const name = displayTagName(draft);
-    const key = normalizeTagName(name);
-
-    // Typing the name of a tag that already exists selects it rather than
-    // making a second one — the same rule the unique index enforces, applied
-    // where the reader can still see what happened.
-    const existing = tags.find((tag) => normalizeTagName(tag.name) === key);
-    if (existing) {
-      if (!selectedIds.has(existing.id)) toggle(existing.id);
-      setDraft("");
-      setDraftError(null);
-      return;
-    }
-
-    if (value.newTagNames.some((n) => normalizeTagName(n) === key)) {
-      setDraft("");
-      setDraftError(null);
-      return;
-    }
-
-    onChange({ ...value, newTagNames: [...value.newTagNames, name] });
-    setDraft("");
-    setDraftError(null);
+    onChange(result.selection);
+    onDraftChange("");
+    onError(null);
   }
 
   return (
@@ -183,8 +165,8 @@ export function TagPicker({
             value={draft}
             disabled={disabled}
             onChange={(e) => {
-              setDraft(e.target.value);
-              if (draftError) setDraftError(null);
+              onDraftChange(e.target.value);
+              if (error) onError(null);
             }}
             onKeyDown={(e) => {
               // Enter here means "add this tag", not "submit the screen" —
@@ -196,9 +178,9 @@ export function TagPicker({
             }}
             placeholder="New tag…"
             aria-label="New tag name"
-            aria-invalid={draftError !== null}
-            className={`w-full border border-border-strong bg-transparent px-3 py-1.5 text-sm focus:border-foreground focus:outline-none ${
-              draftError ? "border-danger bg-danger-bg" : ""
+            aria-invalid={error !== null}
+            className={`w-full border border-border-strong bg-transparent px-3 py-1.5 text-sm lowercase focus:border-foreground focus:outline-none ${
+              error ? "border-danger bg-danger-bg" : ""
             }`}
           />
         </div>
@@ -212,7 +194,16 @@ export function TagPicker({
         </button>
       </div>
 
-      {draftError && <p className="mt-2 text-sm text-danger">{draftError}</p>}
+      {/* Nothing is lost by not pressing Add — saying so is cheaper than the
+          reader discovering it either way. */}
+      {draft.trim() !== "" && !error && (
+        <p className="mt-2 text-xs text-muted">
+          &ldquo;{normalizeTagName(draft)}&rdquo; will be added when you save,
+          whether or not you press Add.
+        </p>
+      )}
+
+      {error && <p className="mt-2 text-sm text-danger">{error}</p>}
     </div>
   );
 }

@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  commitDraftTag,
   dedupeTagNames,
-  displayTagName,
+  EMPTY_TAG_SELECTION,
   MAX_TAG_NAME_LENGTH,
   normalizeTagName,
   mergeSelectedTags,
@@ -11,6 +12,7 @@ import {
   visibleTagChips,
   VISIBLE_TAG_CHIPS,
   type TagOption,
+  type TagSelection,
 } from "@/lib/tags";
 
 // --- what makes two names the same tag -----------------------------------
@@ -34,11 +36,11 @@ test("punctuation and accents are kept — they are part of what was meant", () 
   assert.notEqual(normalizeTagName("These"), normalizeTagName("Thèse"));
 });
 
-test("the stored spelling is the reader's own, only tidied", () => {
-  assert.equal(displayTagName("  Opportunity   B  "), "Opportunity B");
-  // Display keeps case where the comparison key drops it.
-  assert.equal(displayTagName("Robotics"), "Robotics");
-  assert.equal(normalizeTagName("Robotics"), "robotics");
+test("the one stored form is lowercase, tidied, and what is shown", () => {
+  // There is no second "display" spelling to keep in step with this one:
+  // what the index is unique on is also what a chip shows.
+  assert.equal(normalizeTagName("  Opportunity   B  "), "opportunity b");
+  assert.equal(normalizeTagName("ROBOTICS"), "robotics");
 });
 
 // --- what the picker refuses ---------------------------------------------
@@ -59,10 +61,16 @@ test("names typed together that mean one tag collapse before the write", () => {
   // Without this the unique index would reject the save rather than the app
   // quietly doing what the reader meant.
   assert.deepEqual(dedupeTagNames(["Robotics", "robotics", "Politics"]), [
-    "Robotics",
-    "Politics",
+    "robotics",
+    "politics",
   ]);
-  assert.deepEqual(dedupeTagNames(["  ", "PhD"]), ["PhD"]);
+  assert.deepEqual(dedupeTagNames(["  ", "PhD"]), ["phd"]);
+});
+
+test("a name is lowercased on its way to the write, not merely compared", () => {
+  // The write is where this has to be true: a name that reached the database
+  // with its original case would be a tag the pickers then show in that case.
+  assert.deepEqual(dedupeTagNames(["Opportunity   B"]), ["opportunity b"]);
 });
 
 // --- the order tags are offered in ---------------------------------------
@@ -192,4 +200,72 @@ test("the offered order is not disturbed by what gets appended", () => {
     [option("z"), option("b")],
   );
   assert.deepEqual(merged.map((t) => t.id), ["a", "b", "c", "z"]);
+});
+
+// --- a name typed into the field but never added --------------------------
+
+const pickable = (name: string, id = name): TagOption => ({
+  id,
+  name,
+  lastUsedAt: null,
+  createdAt: 0,
+});
+
+function commit(
+  tags: TagOption[],
+  selection: TagSelection,
+  draft: string,
+): TagSelection {
+  const result = commitDraftTag(tags, selection, draft);
+  assert.ok(result.ok, "expected the draft to be accepted");
+  return result.selection;
+}
+
+test("a name left in the field becomes a new tag on the item", () => {
+  // The whole point: saving must not throw away a name the reader can see
+  // they typed just because they did not press Add.
+  const next = commit([], EMPTY_TAG_SELECTION, "Robotics");
+  assert.deepEqual(next.newTagNames, ["robotics"]);
+  assert.deepEqual(next.tagIds, []);
+});
+
+test("a name that already names a tag selects it rather than making a second", () => {
+  const next = commit([pickable("robotics", "t1")], EMPTY_TAG_SELECTION, "ROBOTICS");
+  assert.deepEqual(next.tagIds, ["t1"]);
+  assert.deepEqual(next.newTagNames, []);
+});
+
+test("a name matching an already-selected tag changes nothing", () => {
+  const selection = { tagIds: ["t1"], newTagNames: [] };
+  const next = commit([pickable("robotics", "t1")], selection, "robotics");
+  assert.equal(next, selection);
+});
+
+test("a name already pending is not added twice", () => {
+  const selection = { tagIds: [], newTagNames: ["robotics"] };
+  const next = commit([], selection, "Robotics");
+  assert.equal(next, selection);
+});
+
+test("an empty field leaves the selection alone", () => {
+  // Saving flushes the field on every save, so an empty one must be a no-op
+  // rather than a refusal about a blank tag name.
+  const selection = { tagIds: ["t1"], newTagNames: ["phd"] };
+  assert.equal(commit([], selection, ""), selection);
+  assert.equal(commit([], selection, "   "), selection);
+});
+
+test("a name too long to be a tag is refused, not silently dropped", () => {
+  // Refused rather than dropped because the save that flushed it has to be
+  // able to stop and say so: a tag quietly vanishing on save is the failure
+  // this whole rule exists to prevent.
+  const result = commitDraftTag([], EMPTY_TAG_SELECTION, "x".repeat(MAX_TAG_NAME_LENGTH + 1));
+  assert.equal(result.ok, false);
+  assert.ok(!result.ok && result.error);
+});
+
+test("committing a draft does not mutate the selection it was given", () => {
+  const selection: TagSelection = { tagIds: [], newTagNames: [] };
+  commit([], selection, "robotics");
+  assert.deepEqual(selection, { tagIds: [], newTagNames: [] });
 });
