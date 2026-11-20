@@ -341,15 +341,21 @@ eagerly would allocate hundreds of megabytes.
 
 You'll need a Postgres database and a Supabase project (used for
 authentication and for PDF file storage — not for the app's own tables).
+The Postgres is the one in `docker-compose.yml`; see *Which database to
+point at* for why there's no hosted development one.
 
 ```bash
 npm install
 ```
 
+```bash
+docker compose up -d
+```
+
 Create `.env` with:
 
 ```
-DATABASE_URL="postgresql://..."
+DATABASE_URL="postgresql://perishing_reads:perishing_reads@localhost:5432/perishing_reads"
 NEXT_PUBLIC_SUPABASE_URL="https://<project>.supabase.co"
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="<anon key>"
 ```
@@ -480,19 +486,30 @@ knowing that this failure looks exactly like a real one.
 
 ### Which database to point at
 
-`docker-compose.yml` starts a local Postgres if you want one:
+The local Postgres in `docker-compose.yml`:
 
 ```bash
 docker compose up -d
 ```
 
-Pointing local development at a hosted **development** database instead is
-usually better, because it's the same database previews build against — so
-what you see locally is what a preview shows. Never point local development
-at production.
+`DATABASE_URL="postgresql://perishing_reads:perishing_reads@localhost:5432/perishing_reads"`,
+then `npx prisma migrate deploy` to bring it up to the schema.
 
-If that hosted database sits behind a transaction pooler (Supabase port
-6543), use the **session** URL (port 5432) locally. Prisma's migration
+This used to say that a hosted **development** database was the better
+choice, because it was the same one previews built against. There is no
+longer a development database to point at. The app's Postgres lives in a
+Supabase project, Supabase's free plan includes two projects, and both are
+spoken for — so the one development previews used was given up, and previews
+no longer deploy (see *Previews*). Local Postgres is what's left, and it
+costs nothing.
+
+Never point local development at production. That advice did not change and
+matters more now that the middle option is gone: `prisma migrate dev` is a
+development command, it rewrites whatever it is given, and production is one
+typo in `.env` away.
+
+If you do point at a hosted database behind a transaction pooler (Supabase
+port 6543), use the **session** URL (port 5432) locally. Prisma's migration
 commands take an advisory lock that never returns through a transaction
 pooler, so `prisma migrate dev` would hang rather than fail.
 
@@ -521,7 +538,8 @@ API).
    or a `-pooler` host on Neon), also set `MIGRATE_DATABASE_URL` to the same
    database in session mode (port 5432).
 4. Run `supabase/storage-setup.sql` against the Supabase project.
-5. Deploy (e.g. [Vercel](https://vercel.com)).
+5. Deploy (e.g. [Vercel](https://vercel.com)). On Vercel, only production
+   builds — see *Previews*.
 
 ### Migrations run during the build
 
@@ -539,19 +557,35 @@ and falls back to `DATABASE_URL`, while the running app always uses
 `DATABASE_URL` and keeps its pooling. The build refuses outright to migrate
 over a known transaction pooler rather than hanging on it.
 
-### Previews and production
+### Previews
 
-Where a host builds previews as well as production, the build migrates
-whichever database that environment points at. Give previews their own
-`DATABASE_URL` and `MIGRATE_DATABASE_URL` so a branch can't migrate the
-production database before it's merged. Sharing one database between the two
-means an unmerged branch's schema change lands in production the moment its
-preview builds — survivable for additive changes, not for destructive ones.
+**Preview deployments are turned off.** Only production builds.
+`vercel.json` sets an `ignoreCommand`, and
+[`scripts/vercel-ignore-build.mjs`](scripts/vercel-ignore-build.mjs) answers
+it: exit 0 to skip the build, exit 1 to run it. It skips when `VERCEL_ENV`
+is `preview` and builds everything else, so an unrecognised value builds
+rather than silently stopping a release.
 
-Authentication and file storage are deliberately *not* split that way: both
-environments point at the same Supabase project, so you sign in to a preview
-with your usual account and see an empty library, because only the database
-differs.
+A preview needs a database of its own, and there isn't one. The app's
+Postgres lives in a Supabase project, the free plan includes two, and both
+are spoken for. Without one a preview can't even build, because the build
+applies migrations first; and with that step removed it would build and then
+serve a 500 from every page that reads anything. A pull request therefore
+gets no deployment and no preview URL — changes are checked by running the
+app locally.
+
+Do not fix this by pointing previews at the production database. The build
+migrates whatever it is given, so an unmerged branch's schema change would
+land in production the moment its preview built — survivable for an additive
+change, not for a destructive one. The fix is a database previews can have
+to themselves: Neon's free plan allows several projects and a preview wants
+a small throwaway one. Give previews their own `DATABASE_URL` and
+`MIGRATE_DATABASE_URL`, then delete `vercel.json` and the ignore script.
+
+Authentication and file storage were deliberately never split this way: both
+environments point at the same Supabase project, so when previews return you
+sign in to one with your usual account and see an empty library, because
+only the database differs.
 
 ## Known limitations
 
