@@ -179,7 +179,7 @@ export function TagPicker({
             placeholder="New tag…"
             aria-label="New tag name"
             aria-invalid={error !== null}
-            className={`w-full border border-border-strong bg-transparent px-3 py-1.5 text-sm lowercase focus:border-foreground focus:outline-none ${
+            className={`w-full border border-border-strong bg-transparent px-3 py-1.5 text-sm lowercase placeholder:normal-case focus:border-foreground focus:outline-none ${
               error ? "border-danger bg-danger-bg" : ""
             }`}
           />

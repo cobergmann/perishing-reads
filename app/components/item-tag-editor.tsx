@@ -171,7 +171,7 @@ export function ItemTagEditor({
         }}
         placeholder="Find or create a tag…"
         aria-label="Find or create a tag"
-        className="w-full border border-border-strong bg-transparent px-2 py-1 text-sm lowercase focus:border-foreground focus:outline-none"
+        className="w-full border border-border-strong bg-transparent px-2 py-1 text-sm lowercase placeholder:normal-case focus:border-foreground focus:outline-none"
       />
 
       {/* Capped in height rather than in count: every tag stays reachable by
