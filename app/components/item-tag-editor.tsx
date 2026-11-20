@@ -3,7 +3,6 @@
 import { useRef, useState } from "react";
 import { setItemTags } from "@/app/actions";
 import {
-  displayTagName,
   normalizeTagName,
   validateTagName,
   type TagOption,
@@ -56,18 +55,20 @@ export function ItemTagEditor({
 
   const selectedIds = new Set(selected.map((tag) => tag.id));
 
-  const trimmed = displayTagName(query);
-  const key = normalizeTagName(trimmed);
+  // The name as it would be stored: lowercase, tidied. Both what is matched
+  // against and what a "Create ..." line offers, so the two cannot disagree
+  // about what is about to be made.
+  const name = normalizeTagName(query);
 
-  const matches = key
-    ? candidates.filter((tag) => normalizeTagName(tag.name).includes(key))
+  const matches = name
+    ? candidates.filter((tag) => tag.name.includes(name))
     : candidates;
 
   // Offered only when nothing existing has exactly this name — an inexact
-  // match is still worth creating past, since "Robotics" and "Robotics 2026"
+  // match is still worth creating past, since "robotics" and "robotics 2026"
   // are different tags.
-  const exact = candidates.some((tag) => normalizeTagName(tag.name) === key);
-  const canCreate = trimmed !== "" && !exact;
+  const exact = candidates.some((tag) => tag.name === name);
+  const canCreate = name !== "" && !exact;
 
   function commit(next: ItemTag[], newTagNames: string[] = []) {
     setSelected(next);
@@ -123,7 +124,7 @@ export function ItemTagEditor({
     }
     // Held with an empty id until the server gives it one; `commit` sends
     // the name separately and drops the placeholder from the ids it sends.
-    commit([...selected, { id: "", name: trimmed }], [trimmed]);
+    commit([...selected, { id: "", name }], [name]);
     setQuery("");
   }
 
@@ -170,7 +171,7 @@ export function ItemTagEditor({
         }}
         placeholder="Find or create a tag…"
         aria-label="Find or create a tag"
-        className="w-full border border-border-strong bg-transparent px-2 py-1 text-sm focus:border-foreground focus:outline-none"
+        className="w-full border border-border-strong bg-transparent px-2 py-1 text-sm lowercase placeholder:normal-case focus:border-foreground focus:outline-none"
       />
 
       {/* Capped in height rather than in count: every tag stays reachable by
@@ -206,7 +207,7 @@ export function ItemTagEditor({
               <span aria-hidden className="w-3 shrink-0 text-xs">
                 +
               </span>
-              <span className="truncate">Create “{trimmed}”</span>
+              <span className="truncate">Create “{name}”</span>
             </button>
           </li>
         )}

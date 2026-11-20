@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { requireUserId } from "@/lib/supabase/dal";
 import { deletePdfObject } from "@/lib/storage";
 import { resolveTagIds } from "@/lib/tag-write";
-import { displayTagName, normalizeTagName, validateTagName } from "@/lib/tags";
+import { normalizeTagName, validateTagName } from "@/lib/tags";
 
 export async function deleteItem(data: { itemId: string }) {
   const userId = await requireUserId();
@@ -118,14 +118,13 @@ export async function renameTag(data: {
   const problem = validateTagName(data.name);
   if (problem) return { ok: false, error: problem };
 
-  const name = displayTagName(data.name);
-  const nameLower = normalizeTagName(name);
+  const name = normalizeTagName(data.name);
 
   // Renaming onto a name already taken would mean two tags the reader cannot
   // tell apart, which is what the unique index exists to prevent. Caught here
   // so the answer names the other tag rather than surfacing a constraint.
   const clash = await prisma.tag.findFirst({
-    where: { userId, nameLower, NOT: { id: data.tagId } },
+    where: { userId, name, NOT: { id: data.tagId } },
     select: { name: true },
   });
   if (clash) {
@@ -134,7 +133,7 @@ export async function renameTag(data: {
 
   await prisma.tag.update({
     where: { id: data.tagId },
-    data: { name, nameLower },
+    data: { name },
   });
 
   revalidateTagSurfaces();

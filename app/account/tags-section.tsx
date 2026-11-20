@@ -199,6 +199,10 @@ function TagRow({
   if (editing) {
     return (
       <li className="flex items-center gap-2 py-1">
+        {/* Shown lowercase because that is what will be stored: a rename
+            typed in title case is not refused, it is just lowercased, and
+            the field saying so beforehand beats the list disagreeing with
+            it afterwards. */}
         <input
           autoFocus
           value={draft}
@@ -213,7 +217,7 @@ function TagRow({
             }
           }}
           aria-label={`New name for ${tag.name}`}
-          className="min-w-0 flex-1 border border-border-strong bg-transparent px-2 py-1 text-sm focus:border-foreground focus:outline-none"
+          className="min-w-0 flex-1 border border-border-strong bg-transparent px-2 py-1 text-sm lowercase focus:border-foreground focus:outline-none"
         />
         <button
           type="button"

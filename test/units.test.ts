@@ -61,7 +61,7 @@ test("a search param is the single string, or nothing", () => {
   assert.equal(stringParam({ q: undefined }, "q"), "");
 });
 
-test("every source has a label, and the picker only overrides the one", () => {
+test("every source has a label, and the picker offers all of them", () => {
   for (const value of SOURCE_VALUES) {
     assert.ok(SOURCE_LABELS[value], `${value} has no label`);
   }
@@ -72,13 +72,22 @@ test("every source has a label, and the picker only overrides the one", () => {
     [...SOURCE_VALUES].sort(),
   );
   assert.equal(SOURCE_OPTIONS[0].value, "ARTICLE");
+  // The picker's label is the list's label. It used to differ for ARTICLE,
+  // which was offered as "Article / blog"; the two kinds it was naming are
+  // the same kind, so there is nothing left for the picker to override.
+  for (const option of SOURCE_OPTIONS) {
+    assert.equal(option.label, SOURCE_LABELS[option.value]);
+  }
+});
+
+test("the categories are about the form of a document, not its publisher", () => {
+  // Substack, X and Book were values here and are gone: the first two named
+  // platforms rather than kinds of reading, and nothing in the app had a use
+  // for the third. A stale reference to any of them is a bug that typechecks
+  // nowhere else, since the enum is generated.
   assert.deepEqual(
-    SOURCE_OPTIONS.find((o) => o.value === "ARTICLE"),
-    { value: "ARTICLE", label: "Article / blog" },
-  );
-  assert.deepEqual(
-    SOURCE_OPTIONS.find((o) => o.value === "BOOK"),
-    { value: "BOOK", label: "Book" },
+    [...SOURCE_VALUES].sort(),
+    ["ARTICLE", "ESSAY", "OTHER", "PDF", "TRANSCRIPT"],
   );
 });
 

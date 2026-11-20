@@ -6,11 +6,15 @@ datasource db {
   provider = "postgresql"
 }
 
+// What kind of thing an item is. Deliberately about the *form* of the
+// document rather than where it was published: a Substack post and a blog
+// post are both articles, and which newsletter platform hosted one says
+// nothing about how it reads. Tags carry the reason for reading; this
+// carries the shape.
 enum SourceType {
-  SUBSTACK
-  X
   ARTICLE
-  BOOK
+  ESSAY
+  TRANSCRIPT
   PDF
   OTHER
 }
@@ -100,14 +104,17 @@ model Highlight {
 // of the same name.
 model Tag {
   id     String @id @default(cuid())
-  userId String
-  name   String
 
-  // What uniqueness is decided on, so "Robotics" typed today and "robotics"
-  // typed next week are one tag rather than two. `name` keeps the spelling
-  // first entered and is what the UI shows; this is only ever matched against.
-  // The same shape as Profile.usernameLower, for the same reason.
-  nameLower String
+  userId String
+
+  // Lowercase, with surrounding space dropped and runs of whitespace inside
+  // collapsed — see lib/tags.ts. Stored that way rather than merely compared
+  // that way, so "Robotics" typed today and "robotics" typed next week are
+  // one tag *and* one spelling, and nothing downstream has to decide which
+  // of two casings to show. There is no separate `nameLower`: it held the
+  // same string this does, and a second column that must always equal the
+  // first is only somewhere for them to disagree.
+  name String
 
   createdAt DateTime @default(now())
 
@@ -121,5 +128,5 @@ model Tag {
 
   // Also the index for listing one reader's tags: a composite unique is a
   // real index, and `userId` leads it.
-  @@unique([userId, nameLower])
+  @@unique([userId, name])
 }

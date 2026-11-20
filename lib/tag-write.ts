@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { dedupeTagNames, normalizeTagName, validateTagName } from "@/lib/tags";
+import { dedupeTagNames, validateTagName } from "@/lib/tags";
 
 /**
  * Turns what a picker sends — ids of tags that exist, names of tags that do
@@ -36,15 +36,15 @@ export async function resolveTagIds(
     if (problem) throw new Error(problem);
   }
 
+  // `dedupeTagNames` has already put each name in the one form a tag name
+  // takes, so there is nothing left to normalise here and no second spelling
+  // for an upsert to have to choose between.
   const created = await Promise.all(
     names.map((name) =>
       prisma.tag.upsert({
-        where: { userId_nameLower: { userId, nameLower: normalizeTagName(name) } },
-        // An existing tag keeps the spelling it was created with. A reader
-        // typing "robotics" over a tag they made as "Robotics" meant to reach
-        // for it, not to rename it — renaming belongs in tag management.
+        where: { userId_name: { userId, name } },
         update: {},
-        create: { userId, name, nameLower: normalizeTagName(name) },
+        create: { userId, name },
         select: { id: true },
       }),
     ),
