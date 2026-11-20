@@ -32,6 +32,9 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+# …and this is that opt-in: the template, which carries placeholders and the
+# compose Postgres URL, and never a real key or password.
+!.env.example
 
 # vercel
 .vercel

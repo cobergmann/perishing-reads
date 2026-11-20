@@ -352,13 +352,22 @@ npm install
 docker compose up -d
 ```
 
-Create `.env` with:
+Create `.env` from the template, which already carries the compose URL and
+explains the optional variables:
+
+```bash
+cp .env.example .env
+```
 
 ```
 DATABASE_URL="postgresql://perishing_reads:perishing_reads@localhost:5432/perishing_reads"
 NEXT_PUBLIC_SUPABASE_URL="https://<project>.supabase.co"
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="<anon key>"
 ```
+
+Only the two Supabase values need filling in. `.env` is gitignored;
+`.env.example` is the one committed file in that family, so it holds
+placeholders and never a real key.
 
 Apply the schema and start the app:
 
